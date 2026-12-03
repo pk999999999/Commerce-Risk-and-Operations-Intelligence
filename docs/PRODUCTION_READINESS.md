@@ -1,6 +1,8 @@
 # Production readiness and 10,000-user target
 
-This repository is a working **local development** stack. A successful Compose CI run does not prove production security, availability, or 10,000-user capacity. The target must specify registered accounts, daily active users, peak concurrent users, tenant count, event rate, data volume, and latency objectives before sizing a deployment.
+This repository is a working **local development** stack. A successful Compose CI run does not prove production security, availability, or capacity. The product target is **10,000 daily active users (DAU)**. Peak concurrent users, tenant count and skew, event rate, data volume, and latency objectives still need definition before sizing a deployment.
+
+As a sizing hypothesis only, 20 API requests per active user per day would produce 200,000 requests/day, an average of about 2.3 requests/second. A 10x peak-to-average factor would imply about 23 requests/second. Neither assumption has been measured. The current 120 requests/minute **per tenant** limit is only 2 requests/second for a busy tenant, so it must be redesigned with tenant plans, fair per-actor limits, and edge protection before claiming this workload.
 
 ## Current evidence
 
@@ -13,7 +15,7 @@ This repository is a working **local development** stack. A successful Compose C
 
 | Gate | Required evidence | Current state |
 |---|---|---|
-| Workload definition | Registered, daily active, and concurrent users; requests per second; orders and events per second; number and size of tenants | Open |
+| Workload definition | 10,000 DAU target plus observed requests per user, peak concurrency, orders and events per second, and tenant mix | Partial: DAU target only |
 | Load | Repeatable tests at expected peak and at least 2x burst; report p50/p95/p99 API latency, throughput, errors, saturation, queue lag, and recovery | Open |
 | Isolation | Automated cross-tenant API, search, analytics, export, background job, and database policy tests | Partial: API/search/export tests; database RLS absent |
 | Authentication | MFA or managed identity, session revocation, password reset, credential-stuffing defenses, and security event monitoring | Open |
@@ -24,11 +26,13 @@ This repository is a working **local development** stack. A successful Compose C
 
 ## Capacity test sequence
 
-1. Define a representative tenant mix, account count, active-user ratio, peak concurrency, and ingest rate. Use synthetic data with the same size and skew as the expected workload.
+1. Model 10,000 DAU with a representative tenant mix, requests per user, peak concurrency, and ingest rate. Use synthetic data with the same size and skew as the expected workload.
 2. Deploy a non-production environment with the intended gateway, worker count, connection pool, database topology, and observability. Keep the local Compose stack as the functional reference only.
 3. Run a warmup, a sustained peak, a 2x burst, a soak test, and a processor restart. Record host/container resource use, PostgreSQL connections and locks, Kafka lag, Spark batch duration, ClickHouse query latency, and Elasticsearch heap/queue behavior.
 4. Verify tenant isolation and duplicate-free business outcomes under load, including replay after failure. Compare order/alert counts and hashes before and after recovery.
 5. Publish hardware, versions, test data, commands, raw metrics, bottlenecks, and cost estimate. Claim 10,000-user support only for the measured workload and configuration.
+
+For a first local API baseline, set `COMMERCE_BENCH_TOKEN` to a demo bearer token and run `python tools/bench_api.py --requests 100 --concurrency 10`. The probe reports status counts, throughput, and p50/p95/p99 latency without printing the token. It intentionally accepts only loopback HTTP targets. Its single-account traffic and the local 120-request-per-minute tenant limit mean this probe cannot establish a 10,000-user claim; use a representative multi-account workload in an approved staging environment for that gate.
 
 ## Expected bottlenecks to resolve before a large deployment
 
