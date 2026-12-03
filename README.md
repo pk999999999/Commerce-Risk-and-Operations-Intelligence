@@ -30,6 +30,8 @@ Data volumes persist across restarts. `docker compose down` stops services; `doc
 
 The [load-test report](docs/LOAD_TEST.md) records the unmeasured status and a reproducible measurement plan. No scale target is claimed. CI runs unit checks, a Python dependency audit, and a Compose smoke test on pushes and pull requests.
 
+The [production-readiness plan](docs/PRODUCTION_READINESS.md) lists the security and capacity evidence required before a 10,000-user claim or internet-facing deployment.
+
 ## Software licenses
 
 Kafka, Spark, Airflow: Apache 2.0. PostgreSQL: PostgreSQL License. ClickHouse: Apache 2.0. Elasticsearch: Elastic License 2.0 / SSPL / AGPL options vary by version and distribution; this local build uses the official self-managed distribution's free features. FastAPI: MIT. Check actual image and package license terms before redistribution.
