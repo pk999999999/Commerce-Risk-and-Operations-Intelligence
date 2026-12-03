@@ -58,6 +58,13 @@ class TenantIsolationTests(unittest.TestCase):
         self.assertEqual(request("/api/alerts")[0], 401)
         self.assertEqual(request("/api/analytics")[0], 401)
 
+    def test_login_attempts_are_limited(self):
+        identity = "rate-limit-" + str(int(time.time_ns())) + "@example.test"
+        payload = {"tenant_id": "north-shop", "email": identity, "password": "invalid-password"}
+        self.assertEqual([request("/auth/login", body=payload, method="POST")[0] for _ in range(10)], [401] * 10)
+        # Allow for a minute boundary during the first ten requests.
+        self.assertIn(429, [request("/auth/login", body=payload, method="POST")[0] for _ in range(11)])
+
     def test_api_key_scope_and_revocation(self):
         status, created = request("/api/admin/api-keys", self.a, {"label": "isolation-test", "role": "viewer"}, "POST")
         self.assertEqual(status, 200)

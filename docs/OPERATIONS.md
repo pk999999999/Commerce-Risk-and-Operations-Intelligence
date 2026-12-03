@@ -11,6 +11,8 @@
 
 The default generator is intentionally small. `docker compose run --rm generator` repeats its daily deterministic IDs and tests replay. `docker compose --profile loadtest run --rm load-generator` publishes 100,000 orders plus related events only when explicitly requested. Onboarding an additional organization uses `docker compose run --rm -it api python -m app.onboard new-tenant 'New Tenant' admin@example.test --market US`; the command prompts for its password.
 
+For an existing PostgreSQL volume, apply `sql/migrations/0002_login_rate_windows.sql` before deploying the sign-in limit: `docker compose exec -T postgres psql -U commerce -d commerce < sql/migrations/0002_login_rate_windows.sql`. New volumes receive the table from `sql/postgres.sql`. Sign-in permits up to 10 attempts per organization and email per minute; rejected attempts count. Purge expired login windows periodically after retaining enough history for incident review, for example with `DELETE FROM login_rate_windows WHERE window_start < now() - interval '7 days'` in a scheduled maintenance job.
+
 ## Dependency and license notes
 
 The build pulls free, self-hosted images and Python packages but still needs internet for image and Maven package downloads. The Spark Kafka connector is fetched by `spark-submit --packages` on first startup. Cache or mirror dependencies for offline environments. Kafka, Spark, Airflow, and ClickHouse use Apache 2.0; PostgreSQL uses the PostgreSQL License; FastAPI uses MIT. Elasticsearch's official self-managed distribution includes free features under Elastic's published licensing terms. Review the exact pinned distribution before redistribution.

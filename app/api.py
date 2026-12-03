@@ -30,9 +30,9 @@ app = FastAPI(title="Commerce Risk and Operations Intelligence", lifespan=lifesp
 
 
 class Login(BaseModel):
-    tenant_id: str
-    email: str
-    password: str
+    tenant_id: str = Field(min_length=3, max_length=63)
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=1024)
 
 
 class AlertStatus(BaseModel):
@@ -122,6 +122,20 @@ def health():
 
 @app.post("/auth/login")
 def login(body: Login):
+    identity = hashlib.sha256(f"{body.tenant_id.lower()}\0{body.email.lower()}".encode()).hexdigest()
+    # Commit the attempt before validation, including rejected attempts. Otherwise
+    # an HTTPException would roll back the counter with the request transaction.
+    with connect() as db:
+        row = db.execute("""
+            INSERT INTO login_rate_windows (identity_hash,window_start,attempt_count)
+            VALUES (%s,date_trunc('minute',now()),1)
+            ON CONFLICT (identity_hash,window_start) DO UPDATE
+              SET attempt_count=login_rate_windows.attempt_count+1
+            WHERE login_rate_windows.attempt_count < 10
+            RETURNING attempt_count
+        """, (identity,)).fetchone()
+    if row is None:
+        raise HTTPException(429, "too many sign-in attempts; try again next minute")
     with connect() as db:
         row = db.execute("SELECT id,tenant_id,role,password_hash FROM users WHERE tenant_id=%s AND email=%s AND active=true", (body.tenant_id, body.email)).fetchone()
     if not row or not verify_password(body.password, row["password_hash"]):
