@@ -3,20 +3,19 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from decimal import Decimal
-import csv
 import hashlib
-import io
 import os
 import secrets
 
 import clickhouse_connect
 from elasticsearch import Elasticsearch
-from fastapi import Depends, FastAPI, Header, HTTPException, Response
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
 from app.auth import make_token, password_hash, read_token, verify_password
+from app.export import stream_orders_csv
 from app.store import connect, seed_demo
 
 
@@ -217,13 +216,7 @@ def daily_analytics(user: dict = Depends(principal)):
 
 @app.get("/api/export/orders.csv")
 def export_orders(user: dict = Depends(principal)):
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["order_id", "market", "amount", "currency", "order_at"])
-    with connect() as db:
-        for row in db.execute("SELECT order_id,market,amount,currency,order_at FROM orders WHERE tenant_id=%s ORDER BY order_id", (user["tenant_id"],)):
-            writer.writerow(["'" + value if isinstance(value, str) and value.startswith(("=", "+", "-", "@")) else value for value in [row["order_id"], row["market"], row["amount"], row["currency"], row["order_at"]]])
-    return Response(output.getvalue(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=orders.csv"})
+    return StreamingResponse(stream_orders_csv(user["tenant_id"]), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=orders.csv", "Cache-Control": "no-store"})
 
 
 @app.post("/api/admin/users")

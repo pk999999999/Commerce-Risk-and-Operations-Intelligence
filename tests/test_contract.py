@@ -11,6 +11,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from app.auth import make_token, password_hash, read_token, verify_password
 from app.core import alert_id, alerts_for_event, validate_event, validate_kafka_record
 from app.generator import generate
+from app.export import spreadsheet_safe
 from app.lake import LakePaths
 
 
@@ -96,6 +97,13 @@ class AuthTests(unittest.TestCase):
     def test_expired_token(self):
         with self.assertRaises(ValueError):
             read_token(make_token(1, "north-shop", "viewer", ttl=-1))
+
+
+class ExportTests(unittest.TestCase):
+    def test_spreadsheet_formula_cells_are_escaped(self):
+        for value in ("=1+1", " +SUM(1,2)", "\t@SUM(1,2)", "\r\n-1"):
+            self.assertEqual(spreadsheet_safe(value), "'" + value)
+        self.assertEqual(spreadsheet_safe("normal-order"), "normal-order")
 
 
 if __name__ == "__main__":
