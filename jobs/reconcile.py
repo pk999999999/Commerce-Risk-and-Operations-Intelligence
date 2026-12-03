@@ -67,13 +67,22 @@ def main() -> None:
     orders = events.filter(F.col("event_type") == "order")
     latest = orders.withColumn("rank", F.row_number().over(Window.partitionBy("tenant_id", "order_id").orderBy(F.col("event_time").desc(), F.col("event_id").desc()))).filter("rank = 1")
     daily = latest.groupBy("tenant_id", F.to_date("event_time").alias("day"), "market", "currency").agg(F.count("order_id").alias("order_count"), F.sum("amount").alias("gross_amount"))
-    rows = daily.collect()
     ch = clickhouse_connect.get_client(host=os.getenv("CLICKHOUSE_HOST", "clickhouse"), username="commerce", password=os.environ["CLICKHOUSE_PASSWORD"])
     version = int(time.time() * 1000)
-    if rows:
-        ch.insert("commerce.daily_metrics", [[r.tenant_id, r.day, r.market, r.currency, r.order_count, r.gross_amount, version] for r in rows], column_names=["tenant_id", "day", "market", "currency", "order_count", "gross_amount", "version"])
+    columns = ["tenant_id", "day", "market", "currency", "order_count", "gross_amount", "version"]
+    batch = []
+    group_count = 0
+    for row in daily.toLocalIterator():
+        batch.append([row.tenant_id, row.day, row.market, row.currency, row.order_count, row.gross_amount, version])
+        if len(batch) == 1000:
+            ch.insert("commerce.daily_metrics", batch, column_names=columns)
+            group_count += len(batch)
+            batch = []
+    if batch:
+        ch.insert("commerce.daily_metrics", batch, column_names=columns)
+        group_count += len(batch)
     indexed = rebuild_search()
-    LOG.info("reconciliation_complete groups=%s alerts_indexed=%s", len(rows), indexed)
+    LOG.info("reconciliation_complete groups=%s alerts_indexed=%s", group_count, indexed)
     spark.stop()
 
 
