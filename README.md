@@ -4,7 +4,7 @@ Multi-tenant local development platform for suspicious orders, shipment delays, 
 
 ## Status
 
-The repository contains the local end-to-end slice and daily reconciliation code. It has not been run under Docker in the current development environment because Docker is unavailable. Pure Python contract and authentication tests pass; live integration tests are provided but need a running stack. Do not treat the Compose configuration as a production deployment.
+The local end-to-end stack, integration tests, and Airflow reconciliation passed in [GitHub Actions CI on 2026-12-03](https://github.com/pk999999999/Commerce-Risk-and-Operations-Intelligence/actions/runs/47025429793). Docker is unavailable on the development host, so the stack has not been run there. Load testing has not been run. The Compose configuration is for local development, not a production deployment.
 
 ## Local setup
 
@@ -21,11 +21,11 @@ Data volumes persist across restarts. `docker compose down` stops services; `doc
 | Capability | State |
 |---|---|
 | Versioned event contract, two-tenant generator, duplicates, late and out-of-order events | Implemented; unit tested |
-| Kafka, Spark stream, raw/dead-letter/curated Parquet | Implemented; Docker runtime unverified |
-| PostgreSQL control plane, deterministic rules and alerts, API auth and tenant-scoped queries | Implemented; cross-tenant live tests need Docker |
-| ClickHouse order facts, Elasticsearch search, investigator UI | Implemented; Docker runtime unverified |
-| Airflow daily Spark replay and ClickHouse daily metrics | Implemented; Docker runtime unverified |
-| Tenant onboarding CLI, roles, API keys, quotas, audit, configuration history | Implemented; Docker runtime unverified |
+| Kafka, Spark stream, raw/dead-letter/curated Parquet | Implemented; Compose integration run passed in CI |
+| PostgreSQL control plane, deterministic rules and alerts, API auth and tenant-scoped queries | Implemented; tenant isolation integration tests passed in CI |
+| ClickHouse order facts, Elasticsearch search, investigator UI | Implemented; Compose integration run and search boundary test passed in CI |
+| Airflow daily Spark replay and ClickHouse daily metrics | Implemented; reconciliation DAG test passed in CI |
+| Tenant onboarding CLI, roles, API keys, quotas, audit, configuration history | Implemented; selected API key tests passed in CI |
 | Production TLS, least-privilege roles, RLS, full deletion, observability, cloud adapters, Storm, Flume | Planned |
 
 The [load-test report](docs/LOAD_TEST.md) records the unmeasured status and a reproducible measurement plan. No scale target is claimed. CI runs unit checks, a Python dependency audit, and a Compose smoke test on pushes and pull requests.
