@@ -9,7 +9,7 @@ import secrets
 
 import clickhouse_connect
 from elasticsearch import Elasticsearch
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
@@ -26,6 +26,18 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Commerce Risk and Operations Intelligence", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    if request.url.path.startswith(("/api/", "/auth/")):
+        response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 class Login(BaseModel):

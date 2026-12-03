@@ -58,6 +58,12 @@ class TenantIsolationTests(unittest.TestCase):
         self.assertEqual(request("/api/alerts")[0], 401)
         self.assertEqual(request("/api/analytics")[0], 401)
 
+    def test_security_headers(self):
+        with urllib.request.urlopen(BASE + "/", timeout=10) as response:
+            self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(response.headers["X-Frame-Options"], "DENY")
+            self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
+
     def test_login_attempts_are_limited(self):
         identity = "rate-limit-" + str(int(time.time_ns())) + "@example.test"
         payload = {"tenant_id": "north-shop", "email": identity, "password": "invalid-password"}
