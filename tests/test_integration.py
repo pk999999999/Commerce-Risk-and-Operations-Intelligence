@@ -79,9 +79,12 @@ class TenantIsolationTests(unittest.TestCase):
             time.sleep(3)
         self.assertEqual(status, 200)
         self.assertTrue(own_results)
+        self.assertTrue(all(item["tenant_id"] == "harbor-store" for item in own_results))
         status, other_results = request("/api/alerts/search?q=" + order_id, self.a)
         self.assertEqual(status, 200)
-        self.assertEqual(other_results, [])
+        # Full-text matching may return this tenant's own similarly named demo
+        # orders. The isolation property is that no foreign document is returned.
+        self.assertTrue(all(item["tenant_id"] == "north-shop" for item in other_results))
 
 
 @unittest.skipUnless(BASE and os.getenv("COMMERCE_REPLAY_TEST") == "1", "Explicitly set COMMERCE_REPLAY_TEST=1 for replay and restart tests")
