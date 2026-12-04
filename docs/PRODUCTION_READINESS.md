@@ -40,6 +40,8 @@ For a first local API baseline, set `COMMERCE_BENCH_TOKEN` to a demo bearer toke
 
 The API opens PostgreSQL connections per request; authentication and usage accounting write to shared tenant rows. A high-traffic tenant can create lock contention. The single-broker Kafka and single-node Elasticsearch/ClickHouse/PostgreSQL services in Compose are development defaults. The Airflow SequentialExecutor and single API process are also development defaults. These require measured redesign and deployment-specific capacity planning, not a larger Compose host alone.
 
+Daily reconciliation publishes ClickHouse groups and rebuilds Elasticsearch in bounded batches. The full Spark replay and source-lake scan still need volume and runtime measurements before assigning a production daily window.
+
 ## Security boundary
 
 The local Compose file disables Elasticsearch security and uses plaintext Kafka. Never expose it to the internet. No software can be guaranteed impossible to hack or copy. A public repository exposes its source; preventing unauthorized copying requires a separate distribution and access decision. The release gate is to reduce risk through layered controls, testing, review, monitoring, and response.

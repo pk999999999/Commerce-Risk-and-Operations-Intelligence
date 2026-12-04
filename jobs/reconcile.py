@@ -8,6 +8,7 @@ import time
 
 import clickhouse_connect
 from elasticsearch import Elasticsearch
+from elasticsearch.helpers import streaming_bulk
 from pyspark.sql import SparkSession, Window, functions as F, types as T
 
 from app.core import validate_event
@@ -24,9 +25,16 @@ def rebuild_search() -> int:
     es = Elasticsearch(os.getenv("ELASTICSEARCH_URL", "http://elasticsearch:9200"))
     count = 0
     with connect() as db:
-        for row in db.execute("SELECT tenant_id,alert_id,order_id,rule,severity,evidence FROM alerts"):
-            es.index(index="commerce-alerts-v1", id=f"{row['tenant_id']}:{row['alert_id']}", document=row)
-            count += 1
+        with db.cursor(name="search_rebuild") as cur:
+            cur.execute("SELECT tenant_id,alert_id,order_id,rule,severity,evidence FROM alerts")
+            actions = (
+                {"_index": "commerce-alerts-v1", "_id": f"{row['tenant_id']}:{row['alert_id']}", "_source": row}
+                for row in cur
+            )
+            for ok, _ in streaming_bulk(es, actions, chunk_size=500, max_chunk_bytes=10 * 1024 * 1024, max_retries=3):
+                if not ok:
+                    raise RuntimeError("search rebuild rejected an alert")
+                count += 1
     return count
 
 
