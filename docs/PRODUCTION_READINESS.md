@@ -2,14 +2,14 @@
 
 This repository is a working **local development** stack. A successful Compose CI run does not prove production security, availability, or capacity. The product target is **10,000 daily active users (DAU)**. Peak concurrent users, tenant count and skew, event rate, data volume, and latency objectives still need definition before sizing a deployment.
 
-As a sizing hypothesis only, 20 API requests per active user per day would produce 200,000 requests/day, an average of about 2.3 requests/second. A 10x peak-to-average factor would imply about 23 requests/second. Neither assumption has been measured. The current 120 requests/minute **per tenant** limit is only 2 requests/second for a busy tenant, so it must be redesigned with tenant plans, fair per-actor limits, and edge protection before claiming this workload.
+As a sizing hypothesis only, 20 API requests per active user per day would produce 200,000 requests/day, an average of about 2.3 requests/second. A 10x peak-to-average factor would imply about 23 requests/second. Neither assumption has been measured. The default 120 requests/minute **per tenant** limit is only 2 requests/second for a busy tenant. An operator can set a measured higher cap while retaining a 120 requests/minute per-credential limit and local edge limits. This is a control design, not proof of capacity.
 
-[ADR-0002](ADR-0002-rate-limits.md) proposes the replacement controls and tests. It does not change the active limit.
+[ADR-0002](ADR-0002-rate-limits.md) records the layered limits and the remaining production tests.
 
 ## Current evidence
 
 - Two seeded tenants, multiple markets, event replay, tenant-scoped API/search/export checks, and an Airflow reconciliation DAG are exercised in CI.
-- Sign-in attempts are limited per organization and email. API requests have a local Postgres-backed tenant limit. These controls do not replace edge-wide abuse protection.
+- Sign-in attempts are limited per organization and email. API requests have Postgres-backed tenant and per-credential limits plus a local Nginx IP limit. These controls do not replace a distributed production gateway.
 - CSV export streams batches instead of holding all orders in API memory.
 - No 10,000-user benchmark, penetration test, restore drill, or public deployment has been completed.
 
@@ -34,7 +34,7 @@ As a sizing hypothesis only, 20 API requests per active user per day would produ
 4. Verify tenant isolation and duplicate-free business outcomes under load, including replay after failure. Compare order/alert counts and hashes before and after recovery.
 5. Publish hardware, versions, test data, commands, raw metrics, bottlenecks, and cost estimate. Claim 10,000-user support only for the measured workload and configuration.
 
-For a first local API baseline, set `COMMERCE_BENCH_TOKEN` to a demo bearer token and run `python tools/bench_api.py --requests 100 --concurrency 10`. The probe reports status counts, throughput, and p50/p95/p99 latency without printing the token. It intentionally accepts only loopback HTTP targets. Its single-account traffic and the local 120-request-per-minute tenant limit mean this probe cannot establish a 10,000-user claim; use a representative multi-account workload in an approved staging environment for that gate.
+For a first local API baseline, set `COMMERCE_BENCH_TOKEN` to a demo bearer token and run `python tools/bench_api.py --requests 100 --concurrency 10`. The probe reports status counts, throughput, and p50/p95/p99 latency without printing the token. It intentionally accepts only loopback HTTP targets. Its single-account traffic and default limits mean this probe cannot establish a 10,000-user claim; use a representative multi-account workload in an approved staging environment for that gate.
 
 ## Expected bottlenecks to resolve before a large deployment
 

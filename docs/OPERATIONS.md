@@ -21,6 +21,8 @@ The build pulls free, self-hosted images and Python packages but still needs int
 
 The Compose stack is a development deployment. Local Elasticsearch security is disabled, Kafka uses plaintext, database credentials are shared by service containers, and Airflow standalone is a convenience deployment. Bind ports to loopback only. Do not expose this stack to the public internet.
 
+The local Nginx edge is the only host-facing route to the API. It applies coarse source-IP limits (120 sign-in requests/minute and 6,000 API requests/minute, with bursts) before forwarding traffic. It does not provide TLS, a distributed counter, or trusted proxy configuration for a public deployment. Do not copy this exact edge configuration into an internet-facing environment.
+
 ## Failure and recovery
 
 | Symptom | Check | Recovery |

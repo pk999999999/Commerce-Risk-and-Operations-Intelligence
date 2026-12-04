@@ -82,10 +82,20 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       clickhouse: {condition: service_healthy}
-    ports:
-      - '127.0.0.1:8000:8000'
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      retries: 20
+  edge:
+    image: nginx:stable-alpine
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api: {condition: service_healthy}
+    ports:
+      - '127.0.0.1:8000:8080'
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/health"]
       interval: 10s
       retries: 20
   processor:
