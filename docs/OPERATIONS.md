@@ -39,6 +39,8 @@ The local Nginx edge is the only host-facing route to the API. It applies coarse
 
 PostgreSQL is authoritative for orders, alerts, users, and audit. The raw Parquet lake is the replay source for reconciliation. A stream microbatch can finish PostgreSQL and fail before ClickHouse; rerunning the batch job repairs the derived store. The search index is rebuilt from PostgreSQL. Do not delete checkpoints to troubleshoot a live cluster without a replay plan.
 
+Order CSV export requests write an `orders.export_requested` audit row with the authenticated actor. The audit records the request, not proof that a client finished downloading the streamed file.
+
 ## Backup and restore
 
 For local development, use `docker compose exec -T postgres pg_dump -U commerce -Fc commerce > commerce.dump` from a shell with a secure destination. Back up the `lake`, `checkpoints`, Kafka, and ClickHouse volumes separately with a coordinated snapshot; PostgreSQL alone is insufficient for a complete recovery. Restore PostgreSQL with `pg_restore` into an empty database, restore matching lake and Kafka snapshots, then run reconciliation. Test restore in an isolated Compose project before using backups operationally. Avoid committing dumps or credentials.

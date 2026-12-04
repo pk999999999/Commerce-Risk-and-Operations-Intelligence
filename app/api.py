@@ -304,6 +304,9 @@ def daily_analytics(user: dict = Depends(principal)):
 
 @app.get("/api/export/orders.csv")
 def export_orders(user: dict = Depends(principal)):
+    with connect() as db:
+        with db.cursor() as cur:
+            audit(cur, user, "orders.export_requested", "orders.csv")
     return StreamingResponse(stream_orders_csv(user["tenant_id"]), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=orders.csv", "Cache-Control": "no-store"})
 
 

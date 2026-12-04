@@ -53,6 +53,8 @@ class TenantIsolationTests(unittest.TestCase):
         status, csv_text = request("/api/export/orders.csv", self.a)
         self.assertEqual(status, 200)
         self.assertNotIn(b_orders[0]["order_id"], csv_text)
+        audit_rows = request("/api/admin/audit", self.a)[1]
+        self.assertTrue(any(row["action"] == "orders.export_requested" and row["actor"] == "admin@north.test" for row in audit_rows))
 
     def test_authentication_required(self):
         self.assertEqual(request("/api/alerts")[0], 401)
