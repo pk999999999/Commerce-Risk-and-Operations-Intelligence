@@ -105,8 +105,16 @@ class ReplayTests(unittest.TestCase):
     def test_replay_and_processor_restart(self):
         password = os.environ["DEMO_ADMIN_PASSWORD"]
         token = request("/auth/login", body={"tenant_id": "north-shop", "email": "admin@north.test", "password": password}, method="POST")[1]["access_token"]
-        before_orders = {row["order_id"] for row in request("/api/orders?limit=100", token)[1]}
-        before_alerts = {row["alert_id"] for row in request("/api/alerts?limit=100", token)[1]}
+        # API readiness precedes completion of the asynchronous demo stream.
+        # The default 24-order run has 13 north-shop orders and 4 alerts.
+        for _ in range(30):
+            before_orders = {row["order_id"] for row in request("/api/orders?limit=100", token)[1]}
+            before_alerts = {row["alert_id"] for row in request("/api/alerts?limit=100", token)[1]}
+            if len(before_orders) >= 13 and len(before_alerts) >= 4:
+                break
+            time.sleep(3)
+        else:
+            self.fail("demo stream did not finish before replay test")
         subprocess.run(["docker", "compose", "run", "--rm", "generator"], check=True, timeout=180)
         time.sleep(15)
         self.assertEqual(before_orders, {row["order_id"] for row in request("/api/orders?limit=100", token)[1]})
