@@ -26,3 +26,7 @@
     @media (max-width: 850px) { .grid,.auth-shell { grid-template-columns: 1fr; } .auth-story {min-height:280px;padding:2rem}.auth-story h2 {font-size:2.2rem}.metrics{grid-template-columns:repeat(2,1fr)} header, main { padding: 1rem; } table { font-size: .83rem; } }
     @media (max-width: 480px) { .metrics {grid-template-columns:1fr 1fr}.metric strong{font-size:1.5rem}.auth-story{min-height:250px} }
 .export-link{color:#176c68;font-weight:700}.accent{color:#176c68}
+#login-panel {max-width:none;margin:1rem auto}
+.auth-card {max-width:500px;width:100%;margin:auto}
+.auth-story .eyebrow {color:#8dd5c2}
+#signup-message,#login-error,#password-message,#link-message {min-height:1.3em;font-size:.88rem}
