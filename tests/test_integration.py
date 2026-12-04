@@ -1,6 +1,7 @@
 """Run after Compose is healthy with COMMERCE_INTEGRATION_URL set."""
 import json
 import os
+import secrets
 import subprocess
 import time
 import unittest
@@ -38,6 +39,21 @@ class TenantIsolationTests(unittest.TestCase):
                 return
             time.sleep(3)
         raise AssertionError("demo alerts did not arrive within 90 seconds")
+
+    def test_self_service_signup_verification_and_isolation(self):
+        slug = "signup-" + secrets.token_hex(5)
+        email = "owner-" + secrets.token_hex(5) + "@example.test"
+        payload = {"tenant_id": slug, "name": "Signup Test Shop", "email": email, "market": "US", "password": "test-password-very-long-2026"}
+        status, created = request("/auth/signup", body=payload, method="POST")
+        self.assertEqual(status, 201, created)
+        self.assertEqual(request("/auth/login", body={"tenant_id": slug, "email": email, "password": payload["password"]}, method="POST")[0], 401)
+        self.assertEqual(request("/auth/signup", body=payload, method="POST")[0], 409)
+        token = created["verification_url"].split("#verify=", 1)[1]
+        self.assertEqual(request("/auth/verify-email", body={"token": token}, method="POST")[0], 200)
+        self.assertEqual(request("/auth/verify-email", body={"token": token}, method="POST")[0], 400)
+        status, logged_in = request("/auth/login", body={"tenant_id": slug, "email": email, "password": payload["password"]}, method="POST")
+        self.assertEqual(status, 200, logged_in)
+        self.assertEqual(request("/api/me", logged_in["access_token"])[1]["tenant_id"], slug)
 
     def test_alert_and_order_boundaries(self):
         a_alerts = request("/api/alerts", self.a)[1]

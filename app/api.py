@@ -7,16 +7,21 @@ import hashlib
 import logging
 import os
 import secrets
+import re
+import smtplib
 
 import clickhouse_connect
 from elasticsearch import Elasticsearch
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
+from psycopg.errors import UniqueViolation
 
 from app.auth import make_token, password_hash, read_token, verify_password
 from app.export import stream_orders_csv
+from app.registration import send_verification, validate_signup, verification_delivery_ready, verify_google_credential
 from app.store import connect, seed_demo
 
 LOG = logging.getLogger("commerce.auth")
@@ -30,6 +35,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Commerce Risk and Operations Intelligence", lifespan=lifespan)
+app.mount("/static", StaticFiles(directory="web"), name="static")
 
 
 @app.middleware("http")
@@ -38,7 +44,7 @@ async def security_headers(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com; img-src 'self' data: https://*.googleusercontent.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
     if request.url.path.startswith(("/api/", "/auth/")):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -48,6 +54,30 @@ class Login(BaseModel):
     tenant_id: str = Field(min_length=3, max_length=63)
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=1024)
+
+
+class Signup(BaseModel):
+    tenant_id: str = Field(min_length=3, max_length=63)
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=320)
+    market: str = Field(min_length=2, max_length=2)
+    password: str = Field(min_length=12, max_length=1024)
+
+
+class GoogleLogin(BaseModel):
+    tenant_id: str = Field(min_length=3, max_length=63)
+    credential: str = Field(min_length=100, max_length=8192)
+
+
+class GoogleSignup(BaseModel):
+    tenant_id: str = Field(min_length=3, max_length=63)
+    name: str = Field(min_length=1, max_length=100)
+    market: str = Field(min_length=2, max_length=2)
+    credential: str = Field(min_length=100, max_length=8192)
+
+
+class GoogleLink(BaseModel):
+    credential: str = Field(min_length=100, max_length=8192)
 
 
 class PasswordChange(BaseModel):
@@ -148,6 +178,122 @@ def home():
     return FileResponse("web/index.html")
 
 
+@app.get("/auth/config")
+def auth_config():
+    return {"google_client_id": os.getenv("GOOGLE_CLIENT_ID", "")}
+
+
+def _signup_throttle(email: str) -> None:
+    identity = hashlib.sha256(("signup:" + email.lower()).encode()).hexdigest()
+    with connect() as db:
+        row = db.execute("""INSERT INTO login_rate_windows (identity_hash,window_start,attempt_count)
+            VALUES (%s,date_trunc('hour',now()),1)
+            ON CONFLICT (identity_hash,window_start) DO UPDATE SET attempt_count=login_rate_windows.attempt_count+1
+            WHERE login_rate_windows.attempt_count < 5 RETURNING attempt_count""", (identity,)).fetchone()
+    if row is None:
+        raise HTTPException(429, "too many registrations; try later", headers={"Retry-After": "3600"})
+
+
+def _new_tenant(cur, tenant_id: str, name: str, market: str, email: str, password: str | None, google_sub: str | None, active: bool) -> int:
+    cur.execute("INSERT INTO tenants (id,name) VALUES (%s,%s)", (tenant_id, name.strip()))
+    cur.execute("INSERT INTO markets (tenant_id,code) VALUES (%s,%s)", (tenant_id, market))
+    cur.execute("INSERT INTO tenant_config (tenant_id,version,fraud_amount,daily_event_quota,actor) VALUES (%s,1,5000,100000,'signup')", (tenant_id,))
+    cur.execute("INSERT INTO users (tenant_id,email,password_hash,google_sub,role,active,email_verified_at) VALUES (%s,%s,%s,%s,'admin',%s,CASE WHEN %s THEN now() ELSE NULL END) RETURNING id", (tenant_id, email.lower(), password_hash(password) if password else None, google_sub, active, active))
+    user_id = cur.fetchone()["id"]
+    cur.execute("INSERT INTO audit_logs (tenant_id,actor,action,subject,detail) VALUES (%s,%s,'tenant.signup',%s,%s)", (tenant_id, email.lower(), tenant_id, Jsonb({"market": market, "method": "google" if google_sub else "password"})))
+    return user_id
+
+
+def _session(row: dict) -> dict:
+    token = make_token(row["id"], row["tenant_id"], row["role"])
+    claims = read_token(token)
+    with connect() as db:
+        db.execute("INSERT INTO auth_sessions (id_hash,tenant_id,user_id,expires_at) VALUES (%s,%s,%s,to_timestamp(%s))", (hashlib.sha256(claims["sid"].encode()).hexdigest(), row["tenant_id"], row["id"], claims["exp"]))
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@app.post("/auth/signup", status_code=201)
+def signup(body: Signup):
+    email = body.email.strip().lower()
+    validate_signup(body.tenant_id, body.name, email, body.market)
+    if not verification_delivery_ready():
+        raise HTTPException(503, "email verification is not configured")
+    _signup_throttle(email)
+    verification_token = secrets.token_urlsafe(32)
+    try:
+        with connect() as db:
+            with db.cursor() as cur:
+                user_id = _new_tenant(cur, body.tenant_id, body.name, body.market, email, body.password, None, False)
+                cur.execute("INSERT INTO signup_verifications (token_hash,tenant_id,user_id,expires_at) VALUES (%s,%s,%s,now()+interval '24 hours')", (hashlib.sha256(verification_token.encode()).hexdigest(), body.tenant_id, user_id))
+                local_url = send_verification(email, verification_token)
+    except UniqueViolation:
+        raise HTTPException(409, "organization ID already exists") from None
+    except (OSError, smtplib.SMTPException):
+        LOG.exception("verification delivery failed for tenant=%s", body.tenant_id)
+        raise HTTPException(503, "verification delivery failed; try again") from None
+    return {"message": "Check your email to verify your account", "verification_url": local_url}
+
+
+@app.post("/auth/verify-email")
+def verify_email(body: dict):
+    token = body.get("token")
+    if not isinstance(token, str) or not re.fullmatch(r"[A-Za-z0-9_-]{40,100}", token):
+        raise HTTPException(400, "invalid verification token")
+    with connect() as db:
+        with db.cursor() as cur:
+            cur.execute("UPDATE signup_verifications SET used_at=now() WHERE token_hash=%s AND used_at IS NULL AND expires_at>now() RETURNING tenant_id,user_id", (hashlib.sha256(token.encode()).hexdigest(),))
+            row = cur.fetchone()
+            if not row:
+                raise HTTPException(400, "verification link expired or already used")
+            cur.execute("UPDATE users SET active=true,email_verified_at=now() WHERE tenant_id=%s AND id=%s", (row["tenant_id"], row["user_id"]))
+            cur.execute("INSERT INTO audit_logs (tenant_id,actor,action,subject) VALUES (%s,'signup','user.email_verified',%s)", (row["tenant_id"], str(row["user_id"])))
+    return {"verified": True}
+
+
+@app.post("/auth/google/signup", status_code=201)
+def google_signup(body: GoogleSignup):
+    claims = verify_google_credential(body.credential)
+    email = claims["email"].lower()
+    validate_signup(body.tenant_id, body.name, email, body.market)
+    _signup_throttle(email)
+    try:
+        with connect() as db:
+            with db.cursor() as cur:
+                user_id = _new_tenant(cur, body.tenant_id, body.name, body.market, email, None, claims["sub"], True)
+    except UniqueViolation:
+        raise HTTPException(409, "organization ID already exists") from None
+    return _session({"id": user_id, "tenant_id": body.tenant_id, "role": "admin"})
+
+
+@app.post("/auth/google/login")
+def google_login(body: GoogleLogin):
+    claims = verify_google_credential(body.credential)
+    with connect() as db:
+        row = db.execute("SELECT id,tenant_id,role FROM users WHERE tenant_id=%s AND google_sub=%s AND active=true", (body.tenant_id, claims["sub"])).fetchone()
+    if not row:
+        raise HTTPException(401, "Google account is not linked to this organization")
+    return _session(row)
+
+
+@app.post("/auth/google/link")
+def google_link(body: GoogleLink, user: dict = Depends(principal)):
+    if user["user_id"] is None:
+        raise HTTPException(400, "bearer session required")
+    claims = verify_google_credential(body.credential)
+    if claims["email"].lower() != user["actor"].lower():
+        raise HTTPException(400, "Google email must match your account email")
+    try:
+        with connect() as db:
+            with db.cursor() as cur:
+                cur.execute("UPDATE users SET google_sub=%s WHERE tenant_id=%s AND id=%s AND (google_sub IS NULL OR google_sub=%s)", (claims["sub"], user["tenant_id"], user["user_id"], claims["sub"]))
+                if cur.rowcount != 1:
+                    raise HTTPException(409, "another Google account is linked")
+                audit(cur, user, "user.google_link", str(user["user_id"]))
+    except UniqueViolation:
+        raise HTTPException(409, "Google account already linked in this organization") from None
+    return {"linked": True}
+
+
 @app.get("/health")
 def health():
     with connect() as db:
@@ -174,16 +320,12 @@ def login(body: Login):
         raise HTTPException(429, "too many sign-in attempts; try again next minute", headers={"Retry-After": "60"})
     with connect() as db:
         row = db.execute("SELECT id,tenant_id,role,password_hash FROM users WHERE tenant_id=%s AND email=%s AND active=true", (body.tenant_id, body.email)).fetchone()
-    password_ok = verify_password(body.password, row["password_hash"] if row else _DUMMY_PASSWORD_HASH)
+    password_ok = verify_password(body.password, row["password_hash"] if row and row["password_hash"] else _DUMMY_PASSWORD_HASH)
     if not row or not password_ok:
         LOG.warning("login_failed identity_hash=%s", identity)
         raise HTTPException(401, "invalid credentials")
-    token = make_token(row["id"], row["tenant_id"], row["role"])
-    claims = read_token(token)
-    with connect() as db:
-        db.execute("INSERT INTO auth_sessions (id_hash,tenant_id,user_id,expires_at) VALUES (%s,%s,%s,to_timestamp(%s))", (hashlib.sha256(claims["sid"].encode()).hexdigest(), row["tenant_id"], row["id"], claims["exp"]))
     LOG.info("login_succeeded user_id=%s tenant=%s", row["id"], row["tenant_id"])
-    return {"access_token": token, "token_type": "bearer"}
+    return _session(row)
 
 
 @app.post("/auth/logout")

@@ -13,11 +13,23 @@ CREATE TABLE IF NOT EXISTS users (
   id BIGSERIAL PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
   email TEXT NOT NULL,
-  password_hash TEXT NOT NULL,
+  password_hash TEXT,
+  google_sub TEXT,
+  email_verified_at TIMESTAMPTZ,
   role TEXT NOT NULL CHECK (role IN ('admin','investigator','viewer')),
   active BOOLEAN NOT NULL DEFAULT true,
-  UNIQUE (tenant_id, email)
+  UNIQUE (tenant_id, email),
+  UNIQUE (tenant_id, google_sub),
+  CHECK (password_hash IS NOT NULL OR google_sub IS NOT NULL)
 );
+CREATE TABLE IF NOT EXISTS signup_verifications (
+  token_hash TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL REFERENCES tenants(id),
+  user_id BIGINT NOT NULL REFERENCES users(id),
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS signup_verifications_expiry_idx ON signup_verifications (expires_at);
 CREATE TABLE IF NOT EXISTS auth_sessions (
   id_hash TEXT PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),

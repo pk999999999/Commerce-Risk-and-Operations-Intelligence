@@ -19,6 +19,14 @@ Apply `sql/migrations/0004_auth_sessions.sql` to existing volumes before deployi
 
 Signed-in users can change their own password in the UI or with `POST /auth/change-password`. The endpoint checks the current password, rate-limits attempts, and revokes all of that user's sessions after a successful change. Password reset without the current password still requires a separate identity-recovery design and trusted email or identity provider.
 
+## Self-service signup and Google sign-in
+
+Apply `sql/migrations/0005_signup_google.sql` to an existing PostgreSQL volume before deploying this version. New volumes receive the schema from `sql/postgres.sql`. Password signup creates an inactive organization admin and sends a one-time 24-hour verification link. In local mode the link is returned in the signup response so the flow can be tested without an email provider. For any other environment, set `PUBLIC_BASE_URL` to the HTTPS origin and configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM`, `SMTP_USER`, and `SMTP_PASSWORD` in a secret store. Signup is unavailable until delivery is configured. Delivery failures roll back registration so it can be retried.
+
+To enable Google sign-in, create a Google Identity Services web OAuth client and set `GOOGLE_CLIENT_ID` to its client ID. Register the deployed HTTPS origin under authorized JavaScript origins. The browser sends the Google credential to the server, which verifies its signature, audience, issuer, expiry, and verified email. Google accounts are keyed by Google's stable subject ID within an organization. Existing password users must sign in first and link a Google account with the same verified email; Google sign-in does not automatically attach to a password account. Google signup creates a new organization and admin. No Google client secret is needed for this ID-token flow.
+
+The local reverse proxy limits all `/auth/` routes per source IP. The API also limits signup attempts per email, but a production gateway needs distributed IP/device abuse controls and monitoring before exposing signup publicly. Purge expired verification rows and old signup rate windows on a scheduled maintenance task after the chosen audit retention period.
+
 ## Dependency and license notes
 
 The build pulls free, self-hosted images and Python packages but still needs internet for image and Maven package downloads. The Spark Kafka connector is fetched by `spark-submit --packages` on first startup. Cache or mirror dependencies for offline environments. Kafka, Spark, Airflow, and ClickHouse use Apache 2.0; PostgreSQL uses the PostgreSQL License; FastAPI uses MIT. Elasticsearch's official self-managed distribution includes free features under Elastic's published licensing terms. Review the exact pinned distribution before redistribution.

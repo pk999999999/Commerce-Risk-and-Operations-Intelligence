@@ -33,7 +33,7 @@ def seed_demo() -> None:
                 cur.execute("INSERT INTO tenant_config (tenant_id,version,fraud_amount,daily_event_quota,actor) VALUES (%s,1,5000,100000,'seed') ON CONFLICT DO NOTHING", (tenant_id,))
                 cur.execute("SELECT id FROM users WHERE tenant_id=%s AND email=%s", (tenant_id, email))
                 if not cur.fetchone():
-                    cur.execute("INSERT INTO users (tenant_id,email,password_hash,role) VALUES (%s,%s,%s,'admin')", (tenant_id, email, password_hash(password)))
+                    cur.execute("INSERT INTO users (tenant_id,email,password_hash,role,email_verified_at) VALUES (%s,%s,%s,'admin',now())", (tenant_id, email, password_hash(password)))
 
 
 def process_event(event: dict) -> dict:
