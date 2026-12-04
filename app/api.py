@@ -50,6 +50,11 @@ class Login(BaseModel):
     password: str = Field(min_length=1, max_length=1024)
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=1024)
+
+
 class AlertStatus(BaseModel):
     status: str = Field(pattern="^(open|investigating|closed)$")
 
@@ -83,6 +88,7 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
     with connect() as db:
         with db.cursor() as cur:
             session_hash = None
+            user_id = None
             if x_api_key:
                 key_hash = hashlib.sha256(x_api_key.encode()).hexdigest()
                 cur.execute("SELECT tenant_id,role,label FROM api_keys WHERE key_hash=%s AND revoked_at IS NULL", (key_hash,))
@@ -105,6 +111,7 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
                 if not cur.fetchone():
                     raise HTTPException(401, "session expired or revoked")
                 actor = row["email"]
+                user_id = token["sub"]
                 principal_id = "user:" + str(token["sub"])
             else:
                 raise HTTPException(401, "authentication required")
@@ -125,7 +132,7 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
             config = cur.fetchone()
             if config and used > config["daily_event_quota"] * 10:
                 raise HTTPException(429, "daily API quota exceeded", headers={"Retry-After": "86400"})
-            return {"tenant_id": tenant, "role": row["role"], "actor": actor, "session_hash": session_hash}
+            return {"tenant_id": tenant, "role": row["role"], "actor": actor, "session_hash": session_hash, "user_id": user_id}
 
 
 def require_role(user: dict, allowed: set[str]) -> None:
@@ -187,6 +194,36 @@ def logout(user: dict = Depends(principal)):
     with connect() as db:
         db.execute("UPDATE auth_sessions SET revoked_at=now() WHERE id_hash=%s AND tenant_id=%s AND revoked_at IS NULL", (user["session_hash"], user["tenant_id"]))
     return {"revoked": True}
+
+
+@app.post("/auth/change-password")
+def change_password(body: PasswordChange, user: dict = Depends(principal)):
+    if user["user_id"] is None:
+        raise HTTPException(400, "bearer session required")
+    if body.current_password == body.new_password:
+        raise HTTPException(400, "new password must differ")
+    identity = hashlib.sha256(f"password-change:{user['tenant_id']}:{user['user_id']}".encode()).hexdigest()
+    with connect() as db:
+        attempt = db.execute("""
+            INSERT INTO login_rate_windows (identity_hash,window_start,attempt_count)
+            VALUES (%s,date_trunc('minute',now()),1)
+            ON CONFLICT (identity_hash,window_start) DO UPDATE
+              SET attempt_count=login_rate_windows.attempt_count+1
+            WHERE login_rate_windows.attempt_count < 10
+            RETURNING attempt_count
+        """, (identity,)).fetchone()
+    if attempt is None:
+        raise HTTPException(429, "too many password attempts", headers={"Retry-After": "60"})
+    with connect() as db:
+        with db.cursor() as cur:
+            cur.execute("SELECT password_hash FROM users WHERE tenant_id=%s AND id=%s AND active=true FOR UPDATE", (user["tenant_id"], user["user_id"]))
+            row = cur.fetchone()
+            if not row or not verify_password(body.current_password, row["password_hash"]):
+                raise HTTPException(401, "invalid current password")
+            cur.execute("UPDATE users SET password_hash=%s WHERE tenant_id=%s AND id=%s", (password_hash(body.new_password), user["tenant_id"], user["user_id"]))
+            cur.execute("UPDATE auth_sessions SET revoked_at=now() WHERE tenant_id=%s AND user_id=%s AND revoked_at IS NULL", (user["tenant_id"], user["user_id"]))
+            audit(cur, user, "user.password_change", str(user["user_id"]))
+    return {"changed": True, "sessions_revoked": True}
 
 
 @app.get("/api/me")

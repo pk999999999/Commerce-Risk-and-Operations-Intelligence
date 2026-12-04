@@ -66,6 +66,20 @@ class TenantIsolationTests(unittest.TestCase):
         self.assertEqual(request("/api/me", token)[0], 401)
         self.assertEqual(request("/api/me", self.a)[0], 200)
 
+    def test_password_change_revokes_all_user_sessions(self):
+        email = "password-test-" + str(time.time_ns()) + "@example.test"
+        old_password = "old-password-for-integration"
+        new_password = "new-password-for-integration"
+        self.assertEqual(request("/api/admin/users", self.a, {"email": email, "password": old_password, "role": "viewer"}, "POST")[0], 200)
+        login = {"tenant_id": "north-shop", "email": email, "password": old_password}
+        first = request("/auth/login", body=login, method="POST")[1]["access_token"]
+        second = request("/auth/login", body=login, method="POST")[1]["access_token"]
+        self.assertEqual(request("/auth/change-password", first, {"current_password": old_password, "new_password": new_password}, "POST")[0], 200)
+        self.assertEqual(request("/api/me", first)[0], 401)
+        self.assertEqual(request("/api/me", second)[0], 401)
+        self.assertEqual(request("/auth/login", body=login, method="POST")[0], 401)
+        self.assertEqual(request("/auth/login", body={**login, "password": new_password}, method="POST")[0], 200)
+
     def test_security_headers(self):
         with urllib.request.urlopen(BASE + "/", timeout=10) as response:
             self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")

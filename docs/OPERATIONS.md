@@ -17,6 +17,8 @@ Apply `sql/migrations/0003_layered_rate_limits.sql` to existing volumes before d
 
 Apply `sql/migrations/0004_auth_sessions.sql` to existing volumes before deploying session-bound tokens. Existing bearer tokens have no session ID and will require users to sign in again. `POST /auth/logout` revokes the current bearer session, while other sessions remain usable. Purge expired session records only after the incident-review retention period, for example `DELETE FROM auth_sessions WHERE expires_at < now() - interval '7 days'` in a scheduled job. API keys have their separate revoke endpoint.
 
+Signed-in users can change their own password in the UI or with `POST /auth/change-password`. The endpoint checks the current password, rate-limits attempts, and revokes all of that user's sessions after a successful change. Password reset without the current password still requires a separate identity-recovery design and trusted email or identity provider.
+
 ## Dependency and license notes
 
 The build pulls free, self-hosted images and Python packages but still needs internet for image and Maven package downloads. The Spark Kafka connector is fetched by `spark-submit --packages` on first startup. Cache or mirror dependencies for offline environments. Kafka, Spark, Airflow, and ClickHouse use Apache 2.0; PostgreSQL uses the PostgreSQL License; FastAPI uses MIT. Elasticsearch's official self-managed distribution includes free features under Elastic's published licensing terms. Review the exact pinned distribution before redistribution.

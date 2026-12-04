@@ -44,6 +44,7 @@
     </section>
     <section id="dashboard">
       <div class="panel"><h2>Live operations</h2><p id="summary" class="muted">Loading…</p><button id="refresh" class="secondary">Refresh</button> <a id="export" href="#" style="color:#77d6c2">Export my orders</a></div>
+      <section class="panel"><h2>Account security</h2><form id="password-form"><label>Current password <input name="current_password" type="password" autocomplete="current-password" required></label><label>New password <input name="new_password" type="password" autocomplete="new-password" minlength="12" required></label><button class="secondary">Change password</button></form><p id="password-message" role="status"></p></section>
       <div class="grid">
         <div>
           <section class="panel"><h2>Alerts</h2><table><thead><tr><th>Rule</th><th>Order</th><th>Severity</th><th>Status</th><th>Time</th></tr></thead><tbody id="alerts"></tbody></table></section>
@@ -103,14 +104,26 @@
         await refresh();
       } catch (error) { el('login-error').textContent = error.message; }
     });
+    function clearSession(message = '') {
+      token = null; activeAlert = null;
+      el('login-panel').hidden = false; el('dashboard').style.display = 'none';
+      el('logout').hidden = true; el('identity').textContent = '';
+      el('login-error').textContent = message;
+    }
     el('logout').addEventListener('click', async () => {
       let remoteError = null;
       try { await api('/auth/logout', { method: 'POST' }); }
       catch (error) { remoteError = error; }
-      token = null; activeAlert = null;
-      el('login-panel').hidden = false; el('dashboard').style.display = 'none';
-      el('logout').hidden = true; el('identity').textContent = '';
-      el('login-error').textContent = remoteError ? 'Server sign-out could not be confirmed. Your local session was cleared.' : '';
+      clearSession(remoteError ? 'Server sign-out could not be confirmed. Your local session was cleared.' : '');
+    });
+    el('password-form').addEventListener('submit', async event => {
+      event.preventDefault(); el('password-message').textContent = '';
+      const form = new FormData(event.target);
+      try {
+        await api('/auth/change-password', { method: 'POST', body: JSON.stringify(Object.fromEntries(form)) });
+        event.target.reset();
+        clearSession('Password changed. Sign in again with your new password.');
+      } catch (error) { el('password-message').textContent = error.message; }
     });
     el('refresh').addEventListener('click', refresh);
     el('save-status').addEventListener('click', async () => { if (!activeAlert) return; try { await api('/api/alerts/' + encodeURIComponent(activeAlert) + '/status', { method: 'PATCH', body: JSON.stringify({ status: el('alert-status').value }) }); await refresh(); } catch (error) { el('summary').textContent = error.message; } });
