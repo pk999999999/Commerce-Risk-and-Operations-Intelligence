@@ -20,7 +20,7 @@ As a sizing hypothesis only, 20 API requests per active user per day would produ
 | Workload definition | 10,000 DAU target plus observed requests per user, peak concurrency, orders and events per second, and tenant mix | Partial: DAU target only |
 | Load | Repeatable tests at expected peak and at least 2x burst; report p50/p95/p99 API latency, throughput, errors, saturation, queue lag, and recovery | Open |
 | Isolation | Automated cross-tenant API, search, analytics, export, background job, and database policy tests | Partial: API/search/export tests; database RLS absent |
-| Authentication | MFA or managed identity, session revocation, password reset, credential-stuffing defenses, and security event monitoring | Open |
+| Authentication | MFA or managed identity, session revocation, password reset, credential-stuffing defenses, and security event monitoring | Partial: current-session revocation and sign-in throttling implemented |
 | Infrastructure | TLS, private service networks, authenticated Kafka/Elasticsearch, least-privilege service identities, secrets manager, image scanning, and pinned image digests | Open |
 | Data lifecycle | Retention and deletion across Postgres, Kafka, lake, ClickHouse, Elasticsearch, backups, and audit policy | Open |
 | Reliability | Multi-node design, controlled migrations, backup/restore drill, alerting, incident runbooks, SLOs, and failure injection | Open |

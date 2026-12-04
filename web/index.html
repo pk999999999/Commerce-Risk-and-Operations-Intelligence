@@ -103,7 +103,15 @@
         await refresh();
       } catch (error) { el('login-error').textContent = error.message; }
     });
-    el('logout').addEventListener('click', () => { token = null; activeAlert = null; el('login-panel').hidden = false; el('dashboard').style.display = 'none'; el('logout').hidden = true; el('identity').textContent = ''; });
+    el('logout').addEventListener('click', async () => {
+      let remoteError = null;
+      try { await api('/auth/logout', { method: 'POST' }); }
+      catch (error) { remoteError = error; }
+      token = null; activeAlert = null;
+      el('login-panel').hidden = false; el('dashboard').style.display = 'none';
+      el('logout').hidden = true; el('identity').textContent = '';
+      el('login-error').textContent = remoteError ? 'Server sign-out could not be confirmed. Your local session was cleared.' : '';
+    });
     el('refresh').addEventListener('click', refresh);
     el('save-status').addEventListener('click', async () => { if (!activeAlert) return; try { await api('/api/alerts/' + encodeURIComponent(activeAlert) + '/status', { method: 'PATCH', body: JSON.stringify({ status: el('alert-status').value }) }); await refresh(); } catch (error) { el('summary').textContent = error.message; } });
     el('export').addEventListener('click', async event => { event.preventDefault(); try { const response = await fetch('/api/export/orders.csv', { headers: { Authorization: 'Bearer ' + token } }); if (!response.ok) throw new Error('Export failed'); const blob = await response.blob(); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'orders.csv'; a.click(); URL.revokeObjectURL(url); } catch (error) { el('summary').textContent = error.message; } });

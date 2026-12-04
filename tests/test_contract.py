@@ -91,6 +91,7 @@ class AuthTests(unittest.TestCase):
         self.assertFalse(verify_password("wrong", stored))
         token = make_token(1, "north-shop", "viewer")
         self.assertEqual(read_token(token)["tenant"], "north-shop")
+        self.assertNotEqual(read_token(token)["sid"], read_token(make_token(1, "north-shop", "viewer"))["sid"])
         with self.assertRaises(ValueError):
             read_token(token + "tampered")
 

@@ -82,6 +82,7 @@ class NewMarketRule(BaseModel):
 def principal(authorization: str | None = Header(default=None), x_api_key: str | None = Header(default=None)) -> dict:
     with connect() as db:
         with db.cursor() as cur:
+            session_hash = None
             if x_api_key:
                 key_hash = hashlib.sha256(x_api_key.encode()).hexdigest()
                 cur.execute("SELECT tenant_id,role,label FROM api_keys WHERE key_hash=%s AND revoked_at IS NULL", (key_hash,))
@@ -99,6 +100,10 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
                 row = cur.fetchone()
                 if not row:
                     raise HTTPException(401, "user disabled")
+                session_hash = hashlib.sha256(token["sid"].encode()).hexdigest()
+                cur.execute("SELECT 1 FROM auth_sessions WHERE id_hash=%s AND tenant_id=%s AND user_id=%s AND revoked_at IS NULL AND expires_at>now()", (session_hash, token["tenant"], token["sub"]))
+                if not cur.fetchone():
+                    raise HTTPException(401, "session expired or revoked")
                 actor = row["email"]
                 principal_id = "user:" + str(token["sub"])
             else:
@@ -120,7 +125,7 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
             config = cur.fetchone()
             if config and used > config["daily_event_quota"] * 10:
                 raise HTTPException(429, "daily API quota exceeded", headers={"Retry-After": "86400"})
-            return {"tenant_id": tenant, "role": row["role"], "actor": actor}
+            return {"tenant_id": tenant, "role": row["role"], "actor": actor, "session_hash": session_hash}
 
 
 def require_role(user: dict, allowed: set[str]) -> None:
@@ -167,13 +172,26 @@ def login(body: Login):
     if not row or not password_ok:
         LOG.warning("login_failed identity_hash=%s", identity)
         raise HTTPException(401, "invalid credentials")
+    token = make_token(row["id"], row["tenant_id"], row["role"])
+    claims = read_token(token)
+    with connect() as db:
+        db.execute("INSERT INTO auth_sessions (id_hash,tenant_id,user_id,expires_at) VALUES (%s,%s,%s,to_timestamp(%s))", (hashlib.sha256(claims["sid"].encode()).hexdigest(), row["tenant_id"], row["id"], claims["exp"]))
     LOG.info("login_succeeded user_id=%s tenant=%s", row["id"], row["tenant_id"])
-    return {"access_token": make_token(row["id"], row["tenant_id"], row["role"]), "token_type": "bearer"}
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@app.post("/auth/logout")
+def logout(user: dict = Depends(principal)):
+    if user["session_hash"] is None:
+        raise HTTPException(400, "bearer session required")
+    with connect() as db:
+        db.execute("UPDATE auth_sessions SET revoked_at=now() WHERE id_hash=%s AND tenant_id=%s AND revoked_at IS NULL", (user["session_hash"], user["tenant_id"]))
+    return {"revoked": True}
 
 
 @app.get("/api/me")
 def me(user: dict = Depends(principal)):
-    return user
+    return {"tenant_id": user["tenant_id"], "role": user["role"], "actor": user["actor"]}
 
 
 @app.get("/api/alerts")

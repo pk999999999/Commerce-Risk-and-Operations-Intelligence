@@ -36,7 +36,7 @@ def _secret() -> bytes:
 
 
 def make_token(user_id: int, tenant_id: str, role: str, ttl: int = 28_800) -> str:
-    payload = {"sub": user_id, "tenant": tenant_id, "role": role, "exp": int(time.time()) + ttl}
+    payload = {"sub": user_id, "tenant": tenant_id, "role": role, "sid": secrets.token_urlsafe(32), "exp": int(time.time()) + ttl}
     body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).rstrip(b"=")
     signature = hmac.new(_secret(), body, hashlib.sha256).digest()
     return body.decode() + "." + base64.urlsafe_b64encode(signature).rstrip(b"=").decode()
@@ -50,6 +50,12 @@ def read_token(token: str) -> dict:
         if not hmac.compare_digest(expected, signature):
             raise ValueError("bad signature")
         data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+        if not isinstance(data, dict) or not isinstance(data.get("sub"), int) or isinstance(data["sub"], bool) or data["sub"] < 1:
+            raise ValueError("invalid subject")
+        if not isinstance(data.get("tenant"), str) or not isinstance(data.get("sid"), str) or len(data["sid"]) < 32:
+            raise ValueError("invalid session")
+        if not isinstance(data.get("exp"), int) or isinstance(data["exp"], bool):
+            raise ValueError("invalid expiry")
         if data["exp"] <= time.time():
             raise ValueError("expired")
         return data
