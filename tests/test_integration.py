@@ -63,6 +63,7 @@ class TenantIsolationTests(unittest.TestCase):
         token = request("/auth/login", body={"tenant_id": "north-shop", "email": "admin@north.test", "password": password}, method="POST")[1]["access_token"]
         self.assertEqual(request("/api/me", token)[0], 200)
         self.assertEqual(request("/auth/logout", token, method="POST")[0], 200)
+        self.assertEqual(request("/auth/logout", token, method="POST")[0], 200)
         self.assertEqual(request("/api/me", token)[0], 401)
         self.assertEqual(request("/api/me", self.a)[0], 200)
 

@@ -87,7 +87,6 @@ class NewMarketRule(BaseModel):
 def principal(authorization: str | None = Header(default=None), x_api_key: str | None = Header(default=None)) -> dict:
     with connect() as db:
         with db.cursor() as cur:
-            session_hash = None
             user_id = None
             if x_api_key:
                 key_hash = hashlib.sha256(x_api_key.encode()).hexdigest()
@@ -132,7 +131,7 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
             config = cur.fetchone()
             if config and used > config["daily_event_quota"] * 10:
                 raise HTTPException(429, "daily API quota exceeded", headers={"Retry-After": "86400"})
-            return {"tenant_id": tenant, "role": row["role"], "actor": actor, "session_hash": session_hash, "user_id": user_id}
+            return {"tenant_id": tenant, "role": row["role"], "actor": actor, "user_id": user_id}
 
 
 def require_role(user: dict, allowed: set[str]) -> None:
@@ -188,11 +187,16 @@ def login(body: Login):
 
 
 @app.post("/auth/logout")
-def logout(user: dict = Depends(principal)):
-    if user["session_hash"] is None:
-        raise HTTPException(400, "bearer session required")
+def logout(authorization: str | None = Header(default=None)):
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "bearer session required")
+    try:
+        token = read_token(authorization[7:])
+    except ValueError:
+        raise HTTPException(401, "invalid bearer token") from None
+    session_hash = hashlib.sha256(token["sid"].encode()).hexdigest()
     with connect() as db:
-        db.execute("UPDATE auth_sessions SET revoked_at=now() WHERE id_hash=%s AND tenant_id=%s AND revoked_at IS NULL", (user["session_hash"], user["tenant_id"]))
+        db.execute("UPDATE auth_sessions SET revoked_at=now() WHERE id_hash=%s AND tenant_id=%s AND user_id=%s AND revoked_at IS NULL", (session_hash, token["tenant"], token["sub"]))
     return {"revoked": True}
 
 
