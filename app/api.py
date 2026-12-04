@@ -89,6 +89,7 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
                 if not row:
                     raise HTTPException(401, "invalid API key")
                 actor = f"key:{row['label']}"
+                principal_id = "key:" + key_hash
             elif authorization and authorization.startswith("Bearer "):
                 try:
                     token = read_token(authorization[7:])
@@ -99,18 +100,26 @@ def principal(authorization: str | None = Header(default=None), x_api_key: str |
                 if not row:
                     raise HTTPException(401, "user disabled")
                 actor = row["email"]
+                principal_id = "user:" + str(token["sub"])
             else:
                 raise HTTPException(401, "authentication required")
             tenant = row["tenant_id"]
+            cur.execute("SELECT minute_limit FROM tenant_rate_policies WHERE tenant_id=%s", (tenant,))
+            policy = cur.fetchone()
+            tenant_limit = policy["minute_limit"] if policy else 120
             cur.execute("INSERT INTO api_rate_windows (tenant_id,window_start,request_count) VALUES (%s,date_trunc('minute',now()),1) ON CONFLICT (tenant_id,window_start) DO UPDATE SET request_count=api_rate_windows.request_count+1 RETURNING request_count", (tenant,))
+            if cur.fetchone()["request_count"] > tenant_limit:
+                raise HTTPException(429, "tenant rate limit exceeded", headers={"Retry-After": "60"})
+            principal_hash = hashlib.sha256(principal_id.encode()).hexdigest()
+            cur.execute("INSERT INTO principal_rate_windows (tenant_id,principal_hash,window_start,request_count) VALUES (%s,%s,date_trunc('minute',now()),1) ON CONFLICT (tenant_id,principal_hash,window_start) DO UPDATE SET request_count=principal_rate_windows.request_count+1 RETURNING request_count", (tenant, principal_hash))
             if cur.fetchone()["request_count"] > 120:
-                raise HTTPException(429, "rate limit exceeded")
+                raise HTTPException(429, "principal rate limit exceeded", headers={"Retry-After": "60"})
             cur.execute("INSERT INTO usage_daily (tenant_id,day,api_count) VALUES (%s,current_date,1) ON CONFLICT (tenant_id,day) DO UPDATE SET api_count=usage_daily.api_count+1 RETURNING api_count", (tenant,))
             used = cur.fetchone()["api_count"]
             cur.execute("SELECT daily_event_quota FROM tenant_config WHERE tenant_id=%s ORDER BY version DESC LIMIT 1", (tenant,))
             config = cur.fetchone()
             if config and used > config["daily_event_quota"] * 10:
-                raise HTTPException(429, "daily API quota exceeded")
+                raise HTTPException(429, "daily API quota exceeded", headers={"Retry-After": "86400"})
             return {"tenant_id": tenant, "role": row["role"], "actor": actor}
 
 
@@ -151,7 +160,7 @@ def login(body: Login):
         """, (identity,)).fetchone()
     if row is None:
         LOG.warning("login_throttled identity_hash=%s", identity)
-        raise HTTPException(429, "too many sign-in attempts; try again next minute")
+        raise HTTPException(429, "too many sign-in attempts; try again next minute", headers={"Retry-After": "60"})
     with connect() as db:
         row = db.execute("SELECT id,tenant_id,role,password_hash FROM users WHERE tenant_id=%s AND email=%s AND active=true", (body.tenant_id, body.email)).fetchone()
     password_ok = verify_password(body.password, row["password_hash"] if row else _DUMMY_PASSWORD_HASH)

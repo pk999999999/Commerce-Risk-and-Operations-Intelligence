@@ -13,6 +13,8 @@ The default generator is intentionally small. `docker compose run --rm generator
 
 For an existing PostgreSQL volume, apply `sql/migrations/0002_login_rate_windows.sql` before deploying the sign-in limit: `docker compose exec -T postgres psql -U commerce -d commerce < sql/migrations/0002_login_rate_windows.sql`. New volumes receive the table from `sql/postgres.sql`. Sign-in permits up to 10 attempts per organization and email per minute; rejected attempts count. Purge expired login windows periodically after retaining enough history for incident review, for example with `DELETE FROM login_rate_windows WHERE window_start < now() - interval '7 days'` in a scheduled maintenance job.
 
+Apply `sql/migrations/0003_layered_rate_limits.sql` to existing volumes before deploying layered API limits. The default remains 120 requests per tenant per minute; each user or API key also has a 120-request-per-minute limit. A deployment operator can assign a higher tenant cap to a measured plan by inserting a row in `tenant_rate_policies` with `tenant_id`, `minute_limit`, and `actor`. Do not expose this table to tenant administrators. Values are constrained to 1–10,000 requests/minute; the actual safe value must come from load tests and gateway capacity. Purge old `principal_rate_windows` rows after the incident-review period.
+
 ## Dependency and license notes
 
 The build pulls free, self-hosted images and Python packages but still needs internet for image and Maven package downloads. The Spark Kafka connector is fetched by `spark-submit --packages` on first startup. Cache or mirror dependencies for offline environments. Kafka, Spark, Airflow, and ClickHouse use Apache 2.0; PostgreSQL uses the PostgreSQL License; FastAPI uses MIT. Elasticsearch's official self-managed distribution includes free features under Elastic's published licensing terms. Review the exact pinned distribution before redistribution.
@@ -37,7 +39,7 @@ For local development, use `docker compose exec -T postgres pg_dump -U commerce 
 
 ## Monitoring and security work still required
 
-Current health checks cover process readiness; structured Spark logs and audit rows provide basic diagnostics. Before production, add metrics and trace export, Kafka lag alerts, index reconciliation alerts, restore drills, TLS, Kafka ACLs, least-privilege database roles, RLS policies, Elasticsearch authentication, a secret manager, image and dependency scanning, container read-only filesystems where possible, and a multi-node deployment plan. The fixed Postgres-backed 120 requests/minute tenant limit is local protection; distributed production rate limiting and per-plan limits need design.
+Current health checks cover process readiness; structured Spark logs and audit rows provide basic diagnostics. Before production, add metrics and trace export, Kafka lag alerts, index reconciliation alerts, restore drills, TLS, Kafka ACLs, least-privilege database roles, RLS policies, Elasticsearch authentication, a secret manager, image and dependency scanning, container read-only filesystems where possible, and a multi-node deployment plan. The local Postgres-backed rate limits need measured production sizing and gateway protection.
 
 Retention is represented in tenant configuration, but automated deletion across PostgreSQL, lake, Kafka, ClickHouse, and Elasticsearch is not implemented. A tenant deletion request must be handled as an operational project until a verifiable workflow exists. Never claim deletion has completed by removing only one store.
 
