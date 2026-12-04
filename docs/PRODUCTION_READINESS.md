@@ -4,6 +4,8 @@ This repository is a working **local development** stack. A successful Compose C
 
 As a sizing hypothesis only, 20 API requests per active user per day would produce 200,000 requests/day, an average of about 2.3 requests/second. A 10x peak-to-average factor would imply about 23 requests/second. Neither assumption has been measured. The current 120 requests/minute **per tenant** limit is only 2 requests/second for a busy tenant, so it must be redesigned with tenant plans, fair per-actor limits, and edge protection before claiming this workload.
 
+[ADR-0002](ADR-0002-rate-limits.md) proposes the replacement controls and tests. It does not change the active limit.
+
 ## Current evidence
 
 - Two seeded tenants, multiple markets, event replay, tenant-scoped API/search/export checks, and an Airflow reconciliation DAG are exercised in CI.
