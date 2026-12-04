@@ -4,6 +4,7 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from decimal import Decimal
 import hashlib
+import logging
 import os
 import secrets
 
@@ -17,6 +18,9 @@ from psycopg.types.json import Jsonb
 from app.auth import make_token, password_hash, read_token, verify_password
 from app.export import stream_orders_csv
 from app.store import connect, seed_demo
+
+LOG = logging.getLogger("commerce.auth")
+_DUMMY_PASSWORD_HASH = password_hash("unusable-login-password", salt=b"unknown-account!!")
 
 
 @asynccontextmanager
@@ -146,11 +150,15 @@ def login(body: Login):
             RETURNING attempt_count
         """, (identity,)).fetchone()
     if row is None:
+        LOG.warning("login_throttled identity_hash=%s", identity)
         raise HTTPException(429, "too many sign-in attempts; try again next minute")
     with connect() as db:
         row = db.execute("SELECT id,tenant_id,role,password_hash FROM users WHERE tenant_id=%s AND email=%s AND active=true", (body.tenant_id, body.email)).fetchone()
-    if not row or not verify_password(body.password, row["password_hash"]):
+    password_ok = verify_password(body.password, row["password_hash"] if row else _DUMMY_PASSWORD_HASH)
+    if not row or not password_ok:
+        LOG.warning("login_failed identity_hash=%s", identity)
         raise HTTPException(401, "invalid credentials")
+    LOG.info("login_succeeded user_id=%s tenant=%s", row["id"], row["tenant_id"])
     return {"access_token": make_token(row["id"], row["tenant_id"], row["role"]), "token_type": "bearer"}
 
 
