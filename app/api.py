@@ -303,7 +303,8 @@ def health():
 
 @app.post("/auth/login")
 def login(body: Login):
-    identity = hashlib.sha256(f"{body.tenant_id.lower()}\0{body.email.lower()}".encode()).hexdigest()
+    email = body.email.strip().lower()
+    identity = hashlib.sha256(f"{body.tenant_id.lower()}\0{email}".encode()).hexdigest()
     # Commit the attempt before validation, including rejected attempts. Otherwise
     # an HTTPException would roll back the counter with the request transaction.
     with connect() as db:
@@ -319,7 +320,7 @@ def login(body: Login):
         LOG.warning("login_throttled identity_hash=%s", identity)
         raise HTTPException(429, "too many sign-in attempts; try again next minute", headers={"Retry-After": "60"})
     with connect() as db:
-        row = db.execute("SELECT id,tenant_id,role,password_hash FROM users WHERE tenant_id=%s AND email=%s AND active=true", (body.tenant_id, body.email)).fetchone()
+        row = db.execute("SELECT id,tenant_id,role,password_hash FROM users WHERE tenant_id=%s AND lower(email)=%s AND active=true", (body.tenant_id, email)).fetchone()
     password_ok = verify_password(body.password, row["password_hash"] if row and row["password_hash"] else _DUMMY_PASSWORD_HASH)
     if not row or not password_ok:
         LOG.warning("login_failed identity_hash=%s", identity)
@@ -455,13 +456,14 @@ def export_orders(user: dict = Depends(principal)):
 @app.post("/api/admin/users")
 def add_user(body: NewUser, user: dict = Depends(principal)):
     require_role(user, {"admin"})
-    if "@" not in body.email:
+    email = body.email.strip().lower()
+    if "@" not in email:
         raise HTTPException(400, "invalid email")
     with connect() as db:
         with db.cursor() as cur:
-            cur.execute("INSERT INTO users (tenant_id,email,password_hash,role) VALUES (%s,%s,%s,%s) RETURNING id,email,role", (user["tenant_id"], body.email, password_hash(body.password), body.role))
+            cur.execute("INSERT INTO users (tenant_id,email,password_hash,role,email_verified_at) VALUES (%s,%s,%s,%s,now()) RETURNING id,email,role", (user["tenant_id"], email, password_hash(body.password), body.role))
             row = cur.fetchone()
-            audit(cur, user, "user.create", body.email, {"role": body.role})
+            audit(cur, user, "user.create", email, {"role": body.role})
     return row
 
 

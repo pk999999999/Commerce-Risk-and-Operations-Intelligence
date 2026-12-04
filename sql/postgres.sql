@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS signup_verifications (
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ
 );
+CREATE UNIQUE INDEX IF NOT EXISTS users_tenant_email_lower_idx ON users (tenant_id, lower(email));
 CREATE INDEX IF NOT EXISTS signup_verifications_expiry_idx ON signup_verifications (expires_at);
 CREATE TABLE IF NOT EXISTS auth_sessions (
   id_hash TEXT PRIMARY KEY,

@@ -31,7 +31,7 @@ def main() -> None:
             for market in sorted(set(args.market)):
                 cur.execute("INSERT INTO markets (tenant_id,code) VALUES (%s,%s)", (args.tenant_id, market))
             cur.execute("INSERT INTO tenant_config (tenant_id,version,fraud_amount,daily_event_quota,actor) VALUES (%s,1,5000,100000,'onboard')", (args.tenant_id,))
-            cur.execute("INSERT INTO users (tenant_id,email,password_hash,role,email_verified_at) VALUES (%s,%s,%s,'admin',now())", (args.tenant_id, args.admin_email, password_hash(password)))
+            cur.execute("INSERT INTO users (tenant_id,email,password_hash,role,email_verified_at) VALUES (%s,%s,%s,'admin',now())", (args.tenant_id, args.admin_email.strip().lower(), password_hash(password)))
             cur.execute("INSERT INTO audit_logs (tenant_id,actor,action,subject,detail) VALUES (%s,'onboard','tenant.create',%s,%s)", (args.tenant_id, args.tenant_id, Jsonb({"markets": sorted(set(args.market))})))
     print(f"Created tenant {args.tenant_id}")
 
