@@ -122,6 +122,27 @@ class TenantIsolationTests(unittest.TestCase):
         self.assertEqual(request("/api/admin/api-keys/" + str(created["id"]), self.a, method="DELETE")[0], 200)
         self.assertEqual(request("/api/alerts", api_key=secret)[0], 401)
 
+    def test_workspace_metadata_is_scoped_and_key_secrets_are_not_listed(self):
+        me = request("/api/me", self.a)[1]
+        self.assertEqual(me["tenant_name"], "North Shop")
+        self.assertEqual(me["auth_methods"]["password"], True)
+        markets = request("/api/admin/markets", self.a)[1]
+        self.assertEqual({item["code"] for item in markets}, {"US", "IN"})
+        status, created = request("/api/admin/api-keys", self.a, {"label": "metadata-test", "role": "viewer"}, "POST")
+        self.assertEqual(status, 200)
+        listed = request("/api/admin/api-keys", self.a)[1]
+        row = next(item for item in listed if item["id"] == created["id"])
+        self.assertEqual(row["label"], "metadata-test")
+        self.assertNotIn("api_key", row)
+        self.assertNotIn(created["api_key"], str(listed))
+        viewer_email = "metadata-viewer-" + secrets.token_hex(5) + "@example.test"
+        viewer_password = "metadata-viewer-test-password"
+        self.assertEqual(request("/api/admin/users", self.a, {"email": viewer_email, "password": viewer_password, "role": "viewer"}, "POST")[0], 200)
+        viewer = request("/auth/login", body={"tenant_id": "north-shop", "email": viewer_email, "password": viewer_password}, method="POST")[1]["access_token"]
+        self.assertEqual(request("/api/admin/api-keys", viewer)[0], 403)
+        self.assertEqual(request("/api/admin/markets", viewer)[0], 403)
+        self.assertEqual(request("/api/admin/api-keys/" + str(created["id"]), self.a, method="DELETE")[0], 200)
+
     def test_search_is_tenant_scoped(self):
         b_alerts = request("/api/alerts", self.b)[1]
         self.assertTrue(b_alerts)

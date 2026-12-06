@@ -21,7 +21,7 @@ from psycopg.errors import UniqueViolation
 
 from app.auth import make_token, password_hash, read_token, verify_password
 from app.export import stream_orders_csv
-from app.registration import send_verification, validate_signup, verification_delivery_ready, verify_google_credential
+from app.registration import EMAIL_RE, send_verification, validate_signup, verification_delivery_ready, verify_google_credential
 from app.store import connect, seed_demo
 
 LOG = logging.getLogger("commerce.auth")
@@ -91,7 +91,7 @@ class AlertStatus(BaseModel):
 
 class NewUser(BaseModel):
     email: str = Field(min_length=3, max_length=320)
-    password: str = Field(min_length=12)
+    password: str = Field(min_length=12, max_length=1024)
     role: str = Field(pattern="^(admin|investigator|viewer)$")
 
 
@@ -375,7 +375,13 @@ def change_password(body: PasswordChange, user: dict = Depends(principal)):
 
 @app.get("/api/me")
 def me(user: dict = Depends(principal)):
-    return {"tenant_id": user["tenant_id"], "role": user["role"], "actor": user["actor"]}
+    with connect() as db:
+        tenant = db.execute("SELECT name FROM tenants WHERE id=%s", (user["tenant_id"],)).fetchone()
+        methods = None
+        if user["user_id"] is not None:
+            identity = db.execute("SELECT password_hash IS NOT NULL AS password,google_sub IS NOT NULL AS google FROM users WHERE tenant_id=%s AND id=%s", (user["tenant_id"], user["user_id"])).fetchone()
+            methods = identity if identity else None
+    return {"tenant_id": user["tenant_id"], "tenant_name": tenant["name"] if tenant else user["tenant_id"], "role": user["role"], "actor": user["actor"], "auth_methods": methods}
 
 
 @app.get("/api/alerts")
@@ -457,13 +463,16 @@ def export_orders(user: dict = Depends(principal)):
 def add_user(body: NewUser, user: dict = Depends(principal)):
     require_role(user, {"admin"})
     email = body.email.strip().lower()
-    if "@" not in email:
+    if not EMAIL_RE.fullmatch(email):
         raise HTTPException(400, "invalid email")
-    with connect() as db:
-        with db.cursor() as cur:
-            cur.execute("INSERT INTO users (tenant_id,email,password_hash,role,email_verified_at) VALUES (%s,%s,%s,%s,now()) RETURNING id,email,role", (user["tenant_id"], email, password_hash(body.password), body.role))
-            row = cur.fetchone()
-            audit(cur, user, "user.create", email, {"role": body.role})
+    try:
+        with connect() as db:
+            with db.cursor() as cur:
+                cur.execute("INSERT INTO users (tenant_id,email,password_hash,role,email_verified_at) VALUES (%s,%s,%s,%s,now()) RETURNING id,email,role", (user["tenant_id"], email, password_hash(body.password), body.role))
+                row = cur.fetchone()
+                audit(cur, user, "user.create", email, {"role": body.role})
+    except UniqueViolation:
+        raise HTTPException(409, "email already exists in this organization") from None
     return row
 
 
@@ -508,6 +517,20 @@ def add_key(body: NewKey, user: dict = Depends(principal)):
             row = cur.fetchone()
             audit(cur, user, "api_key.create", str(row["id"]), {"label": body.label, "role": body.role})
     return {"id": row["id"], "api_key": secret}
+
+
+@app.get("/api/admin/api-keys")
+def list_keys(user: dict = Depends(principal)):
+    require_role(user, {"admin"})
+    with connect() as db:
+        return db.execute("SELECT id,label,role,created_at,revoked_at FROM api_keys WHERE tenant_id=%s ORDER BY id DESC LIMIT 100", (user["tenant_id"],)).fetchall()
+
+
+@app.get("/api/admin/markets")
+def list_markets(user: dict = Depends(principal)):
+    require_role(user, {"admin"})
+    with connect() as db:
+        return db.execute("SELECT code FROM markets WHERE tenant_id=%s ORDER BY code", (user["tenant_id"],)).fetchall()
 
 
 @app.delete("/api/admin/api-keys/{key_id}")
