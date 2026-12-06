@@ -24,7 +24,11 @@ def request(path, token=None, body=None, method="GET", api_key=None):
             raw = response.read()
             return response.status, json.loads(raw) if response.headers.get_content_type() == "application/json" else raw.decode()
     except urllib.error.HTTPError as exc:
-        return exc.code, json.loads(exc.read())
+        raw = exc.read()
+        try:
+            return exc.code, json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            return exc.code, raw.decode("utf-8", errors="replace")
 
 
 @unittest.skipUnless(BASE, "Set COMMERCE_INTEGRATION_URL for Compose integration tests")
@@ -105,7 +109,7 @@ class TenantIsolationTests(unittest.TestCase):
             self.assertEqual(response.headers["X-Frame-Options"], "DENY")
             self.assertEqual(response.headers["Referrer-Policy"], "no-referrer")
 
-    def test_login_attempts_are_limited(self):
+    def test_z_login_attempts_are_limited(self):
         identity = "rate-limit-" + str(int(time.time_ns())) + "@example.test"
         payload = {"tenant_id": "north-shop", "email": identity, "password": "invalid-password"}
         self.assertEqual([request("/auth/login", body=payload, method="POST")[0] for _ in range(10)], [401] * 10)
