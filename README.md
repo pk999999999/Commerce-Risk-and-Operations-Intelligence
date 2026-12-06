@@ -4,13 +4,31 @@ Multi-tenant local development platform for suspicious orders, shipment delays, 
 
 ## Status
 
-The local end-to-end stack, integration tests, and Airflow reconciliation passed in [GitHub Actions CI on 2026-12-03](https://github.com/pk999999999/Commerce-Risk-and-Operations-Intelligence/actions/runs/47025429793). Docker is unavailable on the development host, so the stack has not been run there. Load testing has not been run. The Compose configuration is for local development, not a production deployment.
+The local end-to-end stack, integration tests, and Airflow reconciliation passed in [GitHub Actions CI on 2026-12-05](https://github.com/pk999999999/Commerce-Risk-and-Operations-Intelligence/actions/runs/47438265670). Docker is unavailable on the development host, so the stack has not been run there. Load testing has not been run. The Compose configuration is for local development, not a production deployment.
 
 ## Local setup
 
 Requirements: Docker Engine with Compose v2, at least 4 CPU cores and 8–12 GiB free RAM. Copy `.env.example` to `.env` and change the secrets. Run `docker compose up --build`. Open `http://localhost:8000` through the local Nginx edge; the API container is not exposed on a host port. Seeded organizations are `north-shop` (US, IN) and `harbor-store` (GB, US). The demo account is `admin@north.test` and the password in `DEMO_ADMIN_PASSWORD`. The synthetic generator sends a small finite dataset by default.
 
 Data volumes persist across restarts. `docker compose down` stops services; `docker compose down -v` removes all local database and broker data. Never use the demo credentials on a network-exposed deployment. See [operations](docs/OPERATIONS.md) for health checks, replay, onboarding, Airflow, backup, and restore.
+
+## Browser workspace
+
+The responsive browser UI covers the available API features:
+
+| Area | What users can do | Access |
+|---|---|---|
+| Account access | Sign up with email verification, sign in with a password or configured Google account, link Google, change password, sign out | All users |
+| Overview | Review recent alerts, orders, and market activity | All users |
+| Risk alerts | Search, filter, inspect evidence, and update investigation status | View: all users; update: admins and investigators |
+| Orders | Review recent orders and export the organization’s order history to CSV | All users |
+| Analytics | Review sales by market and daily reconciled metrics | All users |
+| Team | Add members and change roles or access | Admins |
+| API keys | Create scoped keys, view metadata, and revoke keys; the secret appears once | Admins |
+| Rules & limits | Update organization thresholds, event quota, and per-market rules; inspect version history | Admins |
+| Audit trail | Review recent organization actions | Admins |
+
+Google sign-in and production email delivery require external credentials. See [operations](docs/OPERATIONS.md) for configuration and migration steps. The browser UI stores its bearer session in memory, so a page reload requires signing in again.
 
 ## Planned operating commands
 
