@@ -7,3 +7,4 @@ elasticsearch==8.17.2
 confluent-kafka==2.8.2
 google-auth==2.40.3
 requests==2.33.0
+python-multipart==0.0.20

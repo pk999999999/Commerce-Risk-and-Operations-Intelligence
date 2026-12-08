@@ -86,6 +86,9 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SHOP_MEDIA_DIR: /app/media
+    volumes:
+      - shopmedia:/app/media
     depends_on:
       postgres: {condition: service_healthy}
       clickhouse: {condition: service_healthy}
@@ -165,3 +168,4 @@ volumes:
   lake:
   checkpoints:
   airflowdata:
+  shopmedia:

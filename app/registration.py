@@ -46,9 +46,9 @@ def verification_delivery_ready() -> bool:
     return os.getenv("APP_ENV") == "local" or (os.getenv("PUBLIC_BASE_URL", "").startswith("https://") and all(os.getenv(key) for key in ("SMTP_HOST", "SMTP_FROM", "SMTP_USER", "SMTP_PASSWORD")))
 
 
-def send_verification(email: str, token: str) -> str | None:
+def send_verification(email: str, token: str, path: str = "/") -> str | None:
     base = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000").rstrip("/")
-    url = base + "/#verify=" + token
+    url = base + path + "#verify=" + token
     if os.getenv("APP_ENV") == "local":
         return url
     message = EmailMessage()

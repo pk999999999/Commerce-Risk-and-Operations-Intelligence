@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172936">
+  <title>Meridian Market · Discover something good</title>
+  <link rel="stylesheet" href="/static/shop.css">
+  <script src="/static/shop.js" defer></script>
+</head>
+<body>
+  <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <header class="shop-header">
+    <div class="header-inner">
+      <a class="shop-logo" href="/shop" aria-label="Meridian Market home"><span class="logo-mark">◈</span><span>meridian<small>MARKET</small></span></a>
+      <form id="search-form" class="search-box" role="search"><input id="search" type="search" placeholder="Search products, categories and more" aria-label="Search products"><button type="submit">Search</button></form>
+      <nav class="header-actions" aria-label="Shopping"><button id="account-button" type="button">Account</button><button id="wishlist-button" type="button">Saved</button><button id="orders-button" type="button">Orders</button><button id="cart-button" type="button">Bag <span id="cart-count">0</span></button></nav>
+    </div>
+  </header>
+  <main>
+    <section class="hero"><div class="hero-copy"><span class="eyebrow">YOUR EVERYDAY MARKETPLACE</span><h1>Find your next<br><em>favorite thing.</em></h1><p>Thoughtful finds from independent retailers, all in one place.</p><a href="#catalog" class="hero-link">Explore the collection <span aria-hidden="true">↗</span></a></div><div class="hero-art" aria-hidden="true"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-tile tile-one">New arrivals</div><div class="hero-tile tile-two">Made for you</div><div class="hero-glyph">✦</div></div></section>
+    <section class="benefits" aria-label="Shopping benefits"><div><strong>Curated selection</strong><span>Discover products from trusted sellers</span></div><div><strong>Clear pricing</strong><span>Know the total before you order</span></div><div><strong>Order updates</strong><span>Track every step after checkout</span></div></section>
+    <section id="catalog" class="catalog-section"><div class="section-heading"><div><span class="eyebrow">THE COLLECTION</span><h2>Explore products</h2><p>Browse fresh finds from across the marketplace.</p></div><div class="catalog-tools"><label for="sort">Sort by</label><select id="sort"><option value="newest">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Top rated</option></select></div></div><div id="categories" class="category-list" aria-label="Product categories"></div><div id="product-grid" class="product-grid"></div><button id="load-more" type="button" class="load-more" hidden>Load more products</button></section>
+  </main>
+  <footer><div class="footer-inner"><div><strong>◈ meridian market</strong><p>A better place to discover and shop.</p></div><div><a href="/">Seller workspace</a><span>Customer support: contact the retailer listed on your order</span></div></div></footer>
+
+  <div id="overlay" class="overlay" hidden></div>
+  <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden><div class="drawer-head"><div><span class="eyebrow">MERIDIAN MARKET</span><h2 id="drawer-title">Your bag</h2></div><button id="drawer-close" type="button" class="icon-button" aria-label="Close panel">×</button></div><div id="drawer-body" class="drawer-body"></div></aside>
+
+  <dialog id="auth-dialog" class="auth-dialog"><button id="auth-close" class="dialog-close" type="button" aria-label="Close">×</button><div class="dialog-brand">◈ meridian <span>market</span></div><h2 id="auth-heading">Welcome back</h2><p id="auth-intro">Sign in to save favorites and place orders.</p><div class="auth-tabs"><button id="auth-login-tab" type="button" class="selected">Sign in</button><button id="auth-signup-tab" type="button">Create account</button></div><form id="customer-auth-form" class="stack"><label id="customer-name-label" hidden>Name<input name="name" autocomplete="name"></label><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" minlength="12" autocomplete="current-password" required></label><button id="auth-submit" type="submit" class="primary-button">Sign in</button></form><p id="auth-message" class="form-message" role="status"></p></dialog>
+</body>
+</html>

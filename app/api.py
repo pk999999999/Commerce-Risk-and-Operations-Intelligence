@@ -31,6 +31,8 @@ _DUMMY_PASSWORD_HASH = password_hash("unusable-login-password", salt=b"unknown-a
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     seed_demo()
+    from app.marketplace import init_marketplace
+    init_marketplace()
     yield
 
 
@@ -176,6 +178,11 @@ def audit(cur, user: dict, action: str, subject: str, detail: dict | None = None
 @app.get("/")
 def home():
     return FileResponse("web/index.html")
+
+
+@app.get("/shop")
+def storefront():
+    return FileResponse("web/shop.html")
 
 
 @app.get("/auth/config")
@@ -592,3 +599,10 @@ def audit_history(user: dict = Depends(principal)):
     require_role(user, {"admin"})
     with connect() as db:
         return db.execute("SELECT actor,action,subject,detail,created_at FROM audit_logs WHERE tenant_id=%s ORDER BY id DESC LIMIT 100", (user["tenant_id"],)).fetchall()
+
+
+from app.marketplace import router as marketplace_router  # noqa: E402
+app.include_router(marketplace_router)
+
+from app.seller_approval import router as approval_router
+app.include_router(approval_router)

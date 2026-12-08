@@ -2,8 +2,8 @@
 
 const $ = id => document.getElementById(id);
 const state = { token: null, me: null, view: "overview", alerts: [], orders: [], markets: [], activeAlert: null, searchResults: null, googleReady: false };
-const titles = { overview: "Overview", alerts: "Risk alerts", orders: "Orders", analytics: "Analytics", team: "Team", "api-keys": "API keys", rules: "Rules & limits", audit: "Audit trail", account: "Account" };
-const adminViews = new Set(["team", "api-keys", "rules", "audit"]);
+const titles = { overview: "Overview", alerts: "Risk alerts", orders: "Orders", analytics: "Analytics", catalog: "Product catalog", fulfillment: "Fulfillment", team: "Team", "api-keys": "API keys", rules: "Rules & limits", audit: "Audit trail", account: "Account" };
+const adminViews = new Set(["catalog", "fulfillment", "team", "api-keys", "rules", "audit"]);
 let toastTimer;
 
 function message(id, text, error = false) {
@@ -150,7 +150,7 @@ async function openView(view) {
   $("breadcrumb-current").textContent = titles[view];
   document.title = `${titles[view]} · Meridian Commerce Intelligence`;
   window.scrollTo({ top: 0, behavior: "auto" });
-  const loaders = { overview: loadOverview, alerts: loadAlerts, orders: loadOrders, analytics: loadAnalytics, team: loadTeam, "api-keys": loadKeys, rules: loadRules, audit: loadAudit };
+  const loaders = { overview: loadOverview, alerts: loadAlerts, orders: loadOrders, analytics: loadAnalytics, catalog: loadSellerProducts, fulfillment: loadSellerOrders, team: loadTeam, "api-keys": loadKeys, rules: loadRules, audit: loadAudit };
   if (loaders[view]) {
     try { await loaders[view](); }
     catch (error) { showError(error.message); }
@@ -523,6 +523,104 @@ $("password-form").addEventListener("submit", async event => {
   event.preventDefault();
   try { await post("/auth/change-password", Object.fromEntries(new FormData(event.target))); event.target.reset(); clearSession("Password changed. Sign in with your new password."); }
   catch (error) { message("password-message", error.message, true); }
+});
+
+function resetProductForm() {
+  $("product-form").reset();
+  $("product-form").elements.product_id.value = "";
+  $("product-form-title").textContent = "Add a product";
+  message("product-message", "");
+}
+
+async function loadSellerProducts() {
+  const application = await request("/api/seller/application");
+  $("product-form").hidden = application.status !== "approved";
+  if (application.status !== "approved") {
+    const target = $("seller-products");
+    target.textContent = "Seller application: " + application.status + ". ";
+    if (application.status === "unregistered") {
+      const apply = document.createElement("button");
+      apply.textContent = "Apply to sell as " + state.me.tenant_name;
+      apply.onclick = async () => {
+        try { await post("/api/seller/application", {business_name: state.me.tenant_name}); await loadSellerProducts(); }
+        catch (error) { toast(error.message, true); }
+      };
+      target.append(apply);
+    }
+    return;
+  }
+  const products = await request("/api/seller/products");
+  const target = $("seller-products");
+  target.replaceChildren();
+  if (!products.length) { target.textContent = "No products yet. Add your first listing using the form."; return; }
+  for (const product of products) {
+    const card = document.createElement("article"); card.className = "seller-product";
+    const details = document.createElement("div");
+    const title = document.createElement("strong"); title.textContent = product.title;
+    const meta = document.createElement("p"); meta.className = "muted";
+    meta.textContent = `${product.category} · ${money(product.price, "INR")} · ${product.stock} in stock · ${product.active ? "Published" : "Draft"}`;
+    details.append(title, meta);
+    const actions = document.createElement("div"); actions.className = "seller-actions";
+    const edit = document.createElement("button"); edit.type = "button"; edit.className = "button button-secondary"; edit.textContent = "Edit";
+    edit.onclick = () => {
+      const form = $("product-form");
+      for (const field of ["title", "category", "description", "price", "stock"]) form.elements[field].value = product[field];
+      form.elements.active.checked = product.active;
+      form.elements.product_id.value = product.id;
+      $("product-form-title").textContent = "Edit product";
+      form.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    const file = document.createElement("input"); file.type = "file"; file.accept = "image/png,image/jpeg,image/webp"; file.className = "image-upload";
+    file.setAttribute("aria-label", `Upload image for ${product.title}`);
+    file.onchange = async () => {
+      if (!file.files?.[0]) return;
+      const body = new FormData(); body.append("image", file.files[0]);
+      try {
+        const response = await fetch(`/api/seller/products/${product.id}/image`, { method: "POST", headers: { Authorization: `Bearer ${state.token}` }, body });
+        if (!response.ok) throw new Error(apiError(await response.json().catch(() => null), response));
+        toast("Product image uploaded."); await loadSellerProducts();
+      } catch (error) { toast(error.message, true); }
+    };
+    actions.append(edit, file); card.append(details, actions); target.append(card);
+  }
+}
+
+async function loadSellerOrders() {
+  const orders = await request("/api/seller/orders");
+  const target = $("seller-orders"); target.replaceChildren();
+  if (!orders.length) { target.textContent = "No customer orders yet."; return; }
+  for (const order of orders) {
+    const card = document.createElement("article"); card.className = "seller-product";
+    const details = document.createElement("div");
+    const title = document.createElement("strong"); title.textContent = `${order.title} × ${order.quantity}`;
+    const address = order.address_snapshot;
+    const meta = document.createElement("p"); meta.className = "muted";
+    meta.textContent = `${order.customer_name} · ${order.status} · ${money(order.unit_price * order.quantity, "INR")} · ${address.recipient}, ${address.line1}, ${address.city}, ${address.region} ${address.postal_code} · ${address.phone}`;
+    details.append(title, meta); card.append(details);
+    const next = { placed: "processing", processing: "shipped", shipped: "delivered", return_requested: "returned" }[order.status];
+    if (next) {
+      const button = document.createElement("button"); button.type = "button"; button.className = "button button-secondary";
+      button.textContent = next === "returned" ? "Accept return" : `Mark ${next}`;
+      button.onclick = async () => {
+        try { await patch(`/api/seller/orders/${order.order_id}/items/${order.item_id}`, { status: next }); toast("Fulfillment updated."); await loadSellerOrders(); }
+        catch (error) { toast(error.message, true); }
+      };
+      card.append(button);
+    }
+    target.append(card);
+  }
+}
+
+$("product-form-reset").addEventListener("click", resetProductForm);
+$("product-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.target, data = new FormData(form), id = data.get("product_id");
+  const body = { title: data.get("title"), category: data.get("category"), description: data.get("description"), price: Number(data.get("price")), stock: Number(data.get("stock")), active: data.has("active") };
+  try {
+    if (id) await request(`/api/seller/products/${id}`, { method: "PUT", body: JSON.stringify(body) });
+    else await post("/api/seller/products", body);
+    resetProductForm(); toast("Product saved."); await loadSellerProducts();
+  } catch (error) { message("product-message", error.message, true); }
 });
 
 initGoogle().catch(() => { document.querySelectorAll(".google-slot").forEach(node => { node.textContent = "Google sign-in is temporarily unavailable."; }); });
