@@ -66,3 +66,19 @@ def decide(tenant: str, body: Decision, user=Depends(platform_admin)):
         db.execute("INSERT INTO audit_logs(tenant_id,actor,action,subject) VALUES (%s,%s,%s,%s)",
                    (tenant, user["actor"], "seller."+body.status, tenant))
         return result
+
+
+@router.get("/api/platform/access")
+def access(user=Depends(workspace_admin)):
+    with connect() as db:
+        return {"platform_admin": bool(db.execute("SELECT 1 FROM platform_admins WHERE user_id=%s",
+                                                   (user["user_id"],)).fetchone())}
+
+
+@router.get("/api/platform/overview")
+def overview(user=Depends(platform_admin)):
+    with connect() as db:
+        return db.execute("""SELECT (SELECT count(*) FROM shop_customers) AS customers,
+            (SELECT count(*) FROM seller_applications WHERE status='pending') AS pending_sellers,
+            (SELECT count(*) FROM shop_products WHERE active) AS published_listings,
+            (SELECT count(*) FROM shop_orders) AS orders""").fetchone()

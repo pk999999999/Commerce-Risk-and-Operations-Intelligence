@@ -2,7 +2,7 @@
 
 const $ = id => document.getElementById(id);
 const state = { token: null, me: null, view: "overview", alerts: [], orders: [], markets: [], activeAlert: null, searchResults: null, googleReady: false };
-const titles = { overview: "Overview", alerts: "Risk alerts", orders: "Orders", analytics: "Analytics", catalog: "Product catalog", fulfillment: "Fulfillment", team: "Team", "api-keys": "API keys", rules: "Rules & limits", audit: "Audit trail", account: "Account" };
+const titles = { platform: "Platform administration", overview: "Overview", alerts: "Risk alerts", orders: "Orders", analytics: "Analytics", catalog: "Product catalog", fulfillment: "Fulfillment", team: "Team", "api-keys": "API keys", rules: "Rules & limits", audit: "Audit trail", account: "Account" };
 const adminViews = new Set(["catalog", "fulfillment", "team", "api-keys", "rules", "audit"]);
 let toastTimer;
 
@@ -130,6 +130,8 @@ async function enterSession(token) {
   $("profile-tenant").textContent = `${state.me.tenant_name} (${state.me.tenant_id})`;
   $("profile-role").textContent = state.me.role;
   $("password-panel").hidden = state.me.auth_methods?.password === false;
+  $("platform-link").hidden = true;
+  if (state.me.role === "admin") $("platform-link").hidden = !(await request("/api/platform/access")).platform_admin;
   await openView("overview");
 }
 
@@ -150,7 +152,7 @@ async function openView(view) {
   $("breadcrumb-current").textContent = titles[view];
   document.title = `${titles[view]} · Meridian Commerce Intelligence`;
   window.scrollTo({ top: 0, behavior: "auto" });
-  const loaders = { overview: loadOverview, alerts: loadAlerts, orders: loadOrders, analytics: loadAnalytics, catalog: loadSellerProducts, fulfillment: loadSellerOrders, team: loadTeam, "api-keys": loadKeys, rules: loadRules, audit: loadAudit };
+  const loaders = { platform: loadPlatform, overview: loadOverview, alerts: loadAlerts, orders: loadOrders, analytics: loadAnalytics, catalog: loadSellerProducts, fulfillment: loadSellerOrders, team: loadTeam, "api-keys": loadKeys, rules: loadRules, audit: loadAudit };
   if (loaders[view]) {
     try { await loaders[view](); }
     catch (error) { showError(error.message); }
@@ -630,4 +632,31 @@ if (verification) {
     .then(() => message("login-message", "Email verified. Sign in to continue."))
     .catch(error => message("login-message", error.message, true))
     .finally(() => history.replaceState(null, "", location.pathname));
+}
+
+async function loadPlatform() {
+  const [counts, sellers] = await Promise.all([request("/api/platform/overview"), request("/api/platform/sellers")]);
+  $("platform-summary").textContent = Object.entries(counts).map(([key, value]) => key.replaceAll("_", " ") + ": " + value).join(" · ");
+  const target = $("applications");
+  target.replaceChildren();
+  if (!sellers.length) target.textContent = "No applications received.";
+  for (const seller of sellers) {
+    const row = document.createElement("article");
+    row.className = "seller-product";
+    const title = document.createElement("strong");
+    title.textContent = seller.business_name + " (" + seller.tenant_id + ") · " + seller.status;
+    row.append(title);
+    for (const status of ["approved", "rejected", "suspended"].filter(value => value !== seller.status)) {
+      const action = document.createElement("button");
+      action.className = "button button-secondary";
+      action.textContent = {approved:"Approve",rejected:"Reject",suspended:"Suspend"}[status];
+      action.onclick = async () => {
+        if (!confirm(action.textContent + " " + seller.business_name + "?")) return;
+        try { await patch("/api/platform/sellers/" + encodeURIComponent(seller.tenant_id), {status}); await loadPlatform(); }
+        catch (error) { toast(error.message, true); }
+      };
+      row.append(action);
+    }
+    target.append(row);
+  }
 }

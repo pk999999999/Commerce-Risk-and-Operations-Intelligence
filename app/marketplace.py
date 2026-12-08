@@ -101,6 +101,7 @@ class AddressInput(BaseModel):
 
 
 class CartLine(BaseModel):
+    expected_price: Decimal | None = Field(default=None, gt=0)
     product_id: UUID
     quantity: int = Field(ge=1, le=20)
 
@@ -389,6 +390,10 @@ def _order(db, order_id: UUID, customer_id: int) -> dict:
     row["items"] = db.execute("""SELECT i.id,i.product_id,i.tenant_id,t.name AS seller,i.title_snapshot AS title,
         i.unit_price,i.quantity,i.status FROM shop_order_items i JOIN tenants t ON t.id=i.tenant_id
         WHERE i.order_id=%s ORDER BY i.id""", (order_id,)).fetchall()
+    row["active_item_total"] = sum(
+        (item["unit_price"] * item["quantity"] for item in row["items"]
+         if item["status"] not in {"cancelled", "returned"}), Decimal("0")
+    )
     return row
 
 
@@ -403,7 +408,11 @@ def checkout(body: CheckoutInput, who: dict = Depends(customer)):
             cur.execute("SELECT id FROM shop_orders WHERE customer_id=%s AND idempotency_key=%s", (who["id"],body.idempotency_key))
             existing = cur.fetchone()
             if existing:
-                return _order(db, existing["id"], who["id"])
+                previous = _order(db, existing["id"], who["id"])
+                quantities = {item["product_id"]: item["quantity"] for item in previous["items"]}
+                if previous["address_snapshot"]["id"] != body.address_id or quantities != {line.product_id: line.quantity for line in body.lines}:
+                    raise HTTPException(409, "checkout reference already used for another purchase")
+                return previous
             cur.execute("SELECT id,recipient,phone,line1,city,region,postal_code FROM shop_addresses WHERE id=%s AND customer_id=%s", (body.address_id,who["id"]))
             address = cur.fetchone()
             if not address:
@@ -419,6 +428,8 @@ def checkout(body: CheckoutInput, who: dict = Depends(customer)):
                 product = rows[line.product_id]
                 if not product["active"] or product["stock"] < line.quantity:
                     raise HTTPException(409, f"{product['title']} is out of stock")
+                if line.expected_price is not None and line.expected_price != product["price"]:
+                    raise HTTPException(409, "Price changed. Reopen checkout to review the updated total.")
                 subtotal = product["price"] * line.quantity
                 total += subtotal
                 totals[product["tenant_id"]] = totals.get(product["tenant_id"], Decimal("0")) + subtotal
@@ -470,14 +481,51 @@ def cancel_order(order_id: UUID, who: dict = Depends(customer)):
     return {"cancelled": True}
 
 
+def summarize_items(statuses):
+    active = statuses - {"cancelled", "returned"}
+    if not active:
+        return "returned" if "returned" in statuses else "cancelled"
+    if len(active) == 1:
+        return next(iter(active))
+    return "partially_fulfilled"
+
+
+def update_order_summary(db, order_id):
+    items = db.execute("SELECT tenant_id,status FROM shop_order_items WHERE order_id=%s", (order_id,)).fetchall()
+    db.execute("UPDATE shop_orders SET status=%s WHERE id=%s",
+               (summarize_items({item["status"] for item in items}), order_id))
+    for tenant in {item["tenant_id"] for item in items}:
+        status = summarize_items({item["status"] for item in items if item["tenant_id"] == tenant})
+        db.execute("UPDATE orders SET shipment_status=%s WHERE tenant_id=%s AND order_id=%s",
+                   (status, tenant, str(order_id)))
+
+
+@router.post("/api/shop/orders/{order_id}/items/{item_id}/cancel")
+def cancel_item(order_id: UUID, item_id: int, who: dict = Depends(customer)):
+    with connect() as db:
+        if not db.execute("SELECT id FROM shop_orders WHERE id=%s AND customer_id=%s FOR UPDATE",
+                          (order_id, who["id"])).fetchone():
+            raise HTTPException(404, "order not found")
+        item = db.execute("""UPDATE shop_order_items SET status='cancelled'
+            WHERE order_id=%s AND id=%s AND status='placed' RETURNING product_id,quantity""",
+            (order_id, item_id)).fetchone()
+        if not item:
+            raise HTTPException(409, "item can no longer be cancelled")
+        db.execute("UPDATE shop_products SET stock=stock+%s WHERE id=%s", (item["quantity"],item["product_id"]))
+        update_order_summary(db, order_id)
+    return {"cancelled": True}
+
+
 @router.post("/api/shop/orders/{order_id}/items/{item_id}/return")
 def request_return(order_id: UUID, item_id: int, who: dict = Depends(customer)):
     with connect() as db:
+        db.execute("SELECT id FROM shop_orders WHERE id=%s AND customer_id=%s FOR UPDATE", (order_id, who["id"]))
         row = db.execute("""UPDATE shop_order_items i SET status='return_requested'
             FROM shop_orders o WHERE i.id=%s AND i.order_id=%s AND o.id=i.order_id
             AND o.customer_id=%s AND i.status='delivered' RETURNING i.id""", (item_id,order_id,who["id"])).fetchone()
-    if not row:
-        raise HTTPException(409, "only delivered items can be returned")
+        if not row:
+            raise HTTPException(409, "only delivered items can be returned")
+        update_order_summary(db, order_id)
     return {"requested": True}
 
 
@@ -496,6 +544,7 @@ def seller_update_item(order_id: UUID, item_id: int, body: ItemStatus, user: dic
     transitions = {"placed":"processing", "processing":"shipped", "shipped":"delivered", "return_requested":"returned"}
     with connect() as db:
         with db.cursor() as cur:
+            cur.execute("SELECT id FROM shop_orders WHERE id=%s FOR UPDATE", (order_id,))
             cur.execute("SELECT status,product_id,quantity FROM shop_order_items WHERE id=%s AND order_id=%s AND tenant_id=%s FOR UPDATE", (item_id,order_id,user["tenant_id"]))
             item = cur.fetchone()
             if not item:
@@ -505,9 +554,5 @@ def seller_update_item(order_id: UUID, item_id: int, body: ItemStatus, user: dic
             cur.execute("UPDATE shop_order_items SET status=%s WHERE id=%s", (body.status,item_id))
             if body.status == "returned":
                 cur.execute("UPDATE shop_products SET stock=stock+%s WHERE id=%s", (item["quantity"],item["product_id"]))
-            cur.execute("SELECT status FROM shop_order_items WHERE order_id=%s", (order_id,))
-            statuses = {row["status"] for row in cur.fetchall()}
-            overall = "delivered" if statuses == {"delivered"} else "shipped" if statuses <= {"shipped","delivered"} else "processing"
-            cur.execute("UPDATE shop_orders SET status=%s WHERE id=%s AND status!='cancelled'", (overall,order_id))
-            cur.execute("UPDATE orders SET shipment_status=%s WHERE tenant_id=%s AND order_id=%s", (body.status,user["tenant_id"],str(order_id)))
+            update_order_summary(db, order_id)
     return {"status": body.status}

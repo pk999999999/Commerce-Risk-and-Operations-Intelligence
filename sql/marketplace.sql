@@ -92,3 +92,12 @@ CREATE TABLE IF NOT EXISTS seller_applications (
   status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','suspended')),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname='shop_orders_state_v2' AND conrelid='shop_orders'::regclass) THEN
+    ALTER TABLE shop_orders DROP CONSTRAINT IF EXISTS shop_orders_status_check;
+    ALTER TABLE shop_orders ADD CONSTRAINT shop_orders_state_v2 CHECK
+      (status IN ('placed','processing','shipped','delivered','cancelled','returned','return_requested','partially_fulfilled'));
+  END IF;
+END $$;

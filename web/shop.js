@@ -115,6 +115,16 @@ function authMode(mode) {
 async function showCheckout() {
   if (!needAccount()) return;
   try {
+    const current = await Promise.all(state.cart.map(item => api("/api/shop/products/" + item.id)));
+    current.forEach((product, index) => {
+      state.cart[index].price = Number(product.price);
+      state.cart[index].stock = product.stock;
+    });
+    persistCart();
+    if (state.cart.some(item => item.quantity > item.stock)) {
+      showCart();
+      return notice("Stock changed. Adjust your bag before checking out.", true);
+    }
     const addresses = await api("/api/shop/addresses"); openDrawer("Checkout"); const body = $("drawer-body"); body.replaceChildren();
     body.append(node("h3", "", "Delivery address"));
     const form = node("form", "stack"), select = node("select"); select.required = true;
@@ -128,7 +138,7 @@ async function showCheckout() {
       place.disabled = true;
       try {
         state.checkoutKey ||= crypto.randomUUID();
-        const order = await post("/api/shop/checkout", { address_id: Number(select.value), lines: state.cart.map(x => ({ product_id: x.id, quantity: x.quantity })), idempotency_key: state.checkoutKey, payment_method: "cod" });
+        const order = await post("/api/shop/checkout", { address_id: Number(select.value), lines: state.cart.map(x => ({ product_id: x.id, quantity: x.quantity, expected_price: x.price })), idempotency_key: state.checkoutKey, payment_method: "cod" });
         state.cart = []; state.checkoutKey = null; persistCart(); notice("Order placed successfully."); showOrder(order.id);
       } catch (error) { notice(error.message, true); place.disabled = false; }
     }); form.append(place); body.append(form);
@@ -159,9 +169,14 @@ async function showOrders() {
 async function showOrder(id) {
   try {
     const order = await api(`/api/shop/orders/${id}`); openDrawer("Order details"); const body = $("drawer-body"); body.replaceChildren();
-    body.append(node("p", "muted", `Order ${order.id} · ${date(order.created_at)}`), node("h2", "", `${money(order.total)} · ${order.status}`), node("p", "muted", `Cash on delivery · ${order.address_snapshot.recipient}, ${order.address_snapshot.line1}, ${order.address_snapshot.city}`));
+    body.append(node("p", "muted", `Order ${order.id} · ${date(order.created_at)}`), node("h2", "", `${money(order.active_item_total)} · ${order.status}`), node("p", "muted", "Original order total: " + money(order.total)), node("p", "muted", `Cash on delivery · ${order.address_snapshot.recipient}, ${order.address_snapshot.line1}, ${order.address_snapshot.city}`));
     for (const item of order.items) {
       const card = node("article", "order-card"); card.append(node("h3", "", item.title), node("p", "", `${item.seller} · ${item.quantity} × ${money(item.unit_price)} · ${item.status}`));
+      if (item.status === "placed") card.append(button("Cancel this item", async () => {
+        if (!confirm("Cancel this item?")) return;
+        try { await post(`/api/shop/orders/${id}/items/${item.id}/cancel`, {}); await showOrder(id); }
+        catch (error) { notice(error.message, true); }
+      }, ""));
       if (item.status === "delivered") card.append(button("Request return", async () => { try { await post(`/api/shop/orders/${id}/items/${item.id}/return`, {}); notice("Return requested."); showOrder(id); } catch (error) { notice(error.message, true); } }, ""));
       body.append(card);
     }
