@@ -12,6 +12,10 @@ Requirements: Docker Engine with Compose v2, at least 4 CPU cores and 8–12 GiB
 
 Data volumes persist across restarts. `docker compose down` stops services; `docker compose down -v` removes all local database and broker data. Never use the demo credentials on a network-exposed deployment. See [operations](docs/OPERATIONS.md) for health checks, replay, onboarding, Airflow, backup, and restore.
 
+### UI-only preview without Docker
+
+Run `python tools/preview_ui.py --port 8000` and open `http://127.0.0.1:8000`. This serves the actual browser HTML, CSS, and JavaScript on loopback for visual review. It does not start PostgreSQL, Kafka, Spark, ClickHouse, Elasticsearch, or the API. Sign-in and business requests return a clear 503 response; use the Compose setup above for functional testing.
+
 ## Browser workspace
 
 The responsive browser UI covers the available API features:
