@@ -4,7 +4,7 @@ Multi-tenant local development platform for suspicious orders, shipment delays, 
 
 ## Status
 
-The local end-to-end stack, integration tests, and Airflow reconciliation passed in [GitHub Actions CI on 2026-12-05](https://github.com/pk999999999/Commerce-Risk-and-Operations-Intelligence/actions/runs/47438265670). Docker is unavailable on the development host, so the stack has not been run there. Load testing has not been run. The Compose configuration is for local development, not a production deployment.
+The local end-to-end stack, integration tests, and Airflow reconciliation passed in [GitHub Actions CI on 2026-12-05](https://github.com/pk999999999/Commerce-Risk-and-Operations-Intelligence/actions/runs/47438265670). The stack also ran on the development host on 2026-12-08: signup and sign-in, the browser views, API workflows, streaming demo data, and Airflow reconciliation were exercised locally. Load testing has not been run. The Compose configuration is for local development, not a production deployment.
 
 ## Local setup
 
