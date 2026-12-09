@@ -8,6 +8,12 @@ The local end-to-end stack, integration tests, and Airflow reconciliation passed
 
 ## Local setup
 
+### Railway and Google sign-in
+
+Deploy the repository root as a Railway web service alongside PostgreSQL. Configure the Dockerfile path as `Dockerfile.api`, pre-deploy command as `python -m app.init_db`, and health check as `/health` (also supplied in `railway.toml`). Generate a public HTTPS domain. Set `DATABASE_URL` to the PostgreSQL service reference, `APP_ENV=production`, `PUBLIC_BASE_URL` to the HTTPS origin and `TOKEN_SECRET` to a unique random secret of at least 32 characters. Mount a writable persistent volume at `/app/media` for product photos. The web container serves both `/shop` and the seller workspace. For full operations analytics and alert search, also provision the ClickHouse, Elasticsearch and streaming services described in Compose and configure their connection variables. Configure SMTP variables from `.env.example` for password registration.
+
+Create a Google OAuth client of type **Web application**. Add the exact public HTTPS origin and your local development origin (for example `http://localhost:8000`) under **Authorized JavaScript origins**. Set the public client ID in `GOOGLE_CLIENT_ID` and redeploy. For local Compose, set it in `.env` and run `docker compose up -d --build api edge`. Open **Account** on `/shop` to continue with Google. Existing password customers sign in first and link the matching Google account under **Account**.
+
 Requirements: Docker Engine with Compose v2, at least 4 CPU cores and 8–12 GiB free RAM. Copy `.env.example` to `.env` and change the secrets. Run `docker compose up --build`. Open `http://localhost:8000` through the local Nginx edge; the API container is not exposed on a host port. Seeded organizations are `north-shop` (US, IN) and `harbor-store` (GB, US). The demo account is `admin@north.test` and the password in `DEMO_ADMIN_PASSWORD`. The synthetic generator sends a small finite dataset by default.
 
 Data volumes persist across restarts. `docker compose down` stops services; `docker compose down -v` removes all local database and broker data. Never use the demo credentials on a network-exposed deployment. See [operations](docs/OPERATIONS.md) for health checks, replay, onboarding, Airflow, backup, and restore.

@@ -5,8 +5,8 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --create-home app
 COPY app ./app
 COPY web ./web
-COPY sql/marketplace.sql ./sql/marketplace.sql
+COPY sql ./sql
 RUN mkdir /app/media && chown app:app /app/media
 USER app
 EXPOSE 8000
-CMD ["uvicorn", "app.api:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "exec uvicorn app.api:app --host 0.0.0.0 --port ${PORT:-8000}"]

@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS shop_customers (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS shop_customers_email_lower_idx ON shop_customers (lower(email));
+ALTER TABLE shop_customers ADD COLUMN IF NOT EXISTS google_sub TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS shop_customer_google_identity ON shop_customers (google_sub);
 CREATE TABLE IF NOT EXISTS shop_verifications (
   token_hash TEXT PRIMARY KEY,
   customer_id BIGINT NOT NULL REFERENCES shop_customers(id),

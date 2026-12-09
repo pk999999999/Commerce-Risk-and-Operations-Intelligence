@@ -17,7 +17,7 @@ from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
 
 from app.auth import make_token, password_hash, read_token, verify_password
-from app.registration import EMAIL_RE, verification_delivery_ready, send_verification
+from app.registration import EMAIL_RE, verification_delivery_ready, send_verification, verify_google_credential
 from app.store import connect
 
 
@@ -80,6 +80,44 @@ class CustomerSignup(BaseModel):
 class CustomerLogin(BaseModel):
     email: str
     password: str
+
+
+class GoogleCredential(BaseModel):
+    credential: str = Field(min_length=100, max_length=8192)
+
+
+@router.post("/api/shop/auth/google")
+def customer_google(body: GoogleCredential):
+    claims = verify_google_credential(body.credential)
+    email = claims["email"].lower()
+    with connect() as db:
+        row = db.execute("SELECT id FROM shop_customers WHERE google_sub=%s", (claims["sub"],)).fetchone()
+        if not row:
+            try:
+                row = db.execute("""INSERT INTO shop_customers
+                    (google_sub,email,name,password_hash,verified_at) VALUES (%s,%s,%s,%s,now())
+                    ON CONFLICT (google_sub) DO UPDATE SET google_sub=EXCLUDED.google_sub RETURNING id""",
+                    (claims["sub"], email, (claims.get("name") or email)[:100], "!")).fetchone()
+            except UniqueViolation:
+                raise HTTPException(409, "Sign in with your password first, then link Google in Account.") from None
+    return _session(row)
+
+
+@router.post("/api/shop/auth/google/link")
+def customer_link_google(body: GoogleCredential, who: dict = Depends(customer)):
+    claims = verify_google_credential(body.credential)
+    if claims["email"].lower() != who["email"].lower():
+        raise HTTPException(400, "Choose the Google account matching your shopper email")
+    with connect() as db:
+        try:
+            row = db.execute("""UPDATE shop_customers SET google_sub=%s
+                WHERE id=%s AND (google_sub IS NULL OR google_sub=%s) RETURNING id""",
+                (claims["sub"], who["id"], claims["sub"])).fetchone()
+        except UniqueViolation:
+            raise HTTPException(409, "Google account already linked") from None
+        if not row:
+            raise HTTPException(409, "Another Google account is linked")
+    return {"linked": True}
 
 
 class ProductInput(BaseModel):

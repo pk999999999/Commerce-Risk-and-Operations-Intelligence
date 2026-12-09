@@ -1,0 +1,7 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile.api"
+
+[deploy]
+preDeployCommand = ["python -m app.init_db"]
+healthcheckPath = "/health"

@@ -196,6 +196,11 @@ async function showWishlist() {
 function showAccount() {
   if (!state.token) return openAuth();
   openDrawer("Your account"); const body = $("drawer-body"); body.replaceChildren();
+  if (window.google?.accounts?.id && shopperGoogleReady) {
+    const slot = node("div");
+    body.append(node("p", "muted", "Link your matching Google account"), slot);
+    window.google.accounts.id.renderButton(slot, {theme:"outline", text:"continue_with"});
+  }
   body.append(node("h3", "", state.me?.name || "Shopper"), node("p", "muted", state.me?.email || ""), button("Your orders", showOrders), button("Saved products", showWishlist, "subtle-button"), button("Sign out", async () => { try { await api("/api/shop/auth/logout", { method: "POST" }); } catch {} state.token = null; state.me = null; closeDrawer(); notice("Signed out."); }, "subtle-button"));
 }
 
@@ -221,5 +226,38 @@ $("customer-auth-form").onsubmit = async event => {
 };
 
 persistCart(); loadCatalog().catch(error => notice(error.message, true));
+let shopperGoogleReady = false;
+async function enableShopperGoogle() {
+  const config = await api("/auth/config");
+  if (!config.google_client_id) return;
+  const script = document.createElement("script");
+  script.src = "https://accounts.google.com/gsi/client";
+  script.onload = () => {
+    const googleId = window.google.accounts.id;
+    googleId.initialize({client_id: config.google_client_id, callback: async ({credential}) => {
+      try {
+        if (state.token) {
+          await post("/api/shop/auth/google/link", {credential});
+          notice("Google account linked.");
+        } else {
+          const session = await post("/api/shop/auth/google", {credential});
+          state.token = session.access_token;
+          state.me = await api("/api/shop/me");
+          $("auth-dialog").close();
+          notice("Signed in with Google.");
+        }
+      } catch (error) {
+        if ($("auth-dialog").open) $("auth-message").textContent = error.message;
+        else notice(error.message, true);
+      }
+    }});
+    shopperGoogleReady = true;
+    const slot = node("div");
+    $("auth-message").before(slot);
+    googleId.renderButton(slot, {theme:"outline", text:"continue_with"});
+  };
+  document.head.append(script);
+}
+enableShopperGoogle().catch(error => notice(error.message, true));
 const verification = new URLSearchParams(location.hash.slice(1)).get("verify");
 if (verification) { post("/api/shop/auth/verify", { token: verification }).then(() => { notice("Email verified. Sign in to shop."); openAuth(); }).catch(error => notice(error.message, true)).finally(() => history.replaceState(null, "", "/shop")); }
