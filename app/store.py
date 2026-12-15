@@ -13,8 +13,15 @@ from app.auth import password_hash
 from app.core import alerts_for_event, canonical_json, parse_time, validate_event
 
 
+class DatabaseNotConfigured(RuntimeError):
+    """The application has no PostgreSQL connection string."""
+
+
 def connect():
-    return psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row)
+    database_url = os.getenv("DATABASE_URL")
+    if not database_url:
+        raise DatabaseNotConfigured("DATABASE_URL is required")
+    return psycopg.connect(database_url, row_factory=dict_row)
 
 
 def seed_demo() -> None:

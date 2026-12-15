@@ -5,6 +5,12 @@ The `pyproject.toml` entrypoint selects `app.api:app` explicitly.
 
 ## Database
 
+For development with the PostgreSQL database stored on your computer, use
+Docker Compose and open `http://localhost:8000`. Vercel functions run remotely
+and cannot access your local database volume. With no `DATABASE_URL`, the
+deployed pages and static assets can load, while database-backed routes return
+HTTP 503.
+
 Provision a PostgreSQL database reachable from Vercel. Set `DATABASE_URL` to
 its connection string and `TOKEN_SECRET` to a unique random secret of at least
 32 characters in the Vercel project environment settings. Set `APP_ENV=production`

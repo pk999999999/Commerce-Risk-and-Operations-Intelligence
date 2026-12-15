@@ -6,6 +6,7 @@ from decimal import Decimal
 import hashlib
 import logging
 import os
+from pathlib import Path
 import secrets
 import re
 import smtplib
@@ -13,7 +14,7 @@ import smtplib
 import clickhouse_connect
 from elasticsearch import Elasticsearch
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
@@ -22,24 +23,30 @@ from psycopg.errors import UniqueViolation
 from app.auth import make_token, password_hash, read_token, verify_password
 from app.export import stream_orders_csv
 from app.registration import EMAIL_RE, send_verification, validate_signup, verification_delivery_ready, verify_google_credential
-from app.store import connect, seed_demo
+from app.store import DatabaseNotConfigured, connect, seed_demo
 
 LOG = logging.getLogger("commerce.auth")
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 _DUMMY_PASSWORD_HASH = password_hash("unusable-login-password", salt=b"unknown-account!!")
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    seed_demo()
     # Run app.init_db once before deploying to serverless environments.
     if not os.getenv("VERCEL"):
+        seed_demo()
         from app.marketplace import init_marketplace
         init_marketplace()
     yield
 
 
 app = FastAPI(title="Commerce Risk and Operations Intelligence", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory="web"), name="static")
+app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+
+@app.exception_handler(DatabaseNotConfigured)
+async def database_not_configured(_request: Request, _exc: DatabaseNotConfigured):
+    return JSONResponse(status_code=503, content={"detail": "PostgreSQL is not configured for this deployment"})
 
 
 @app.middleware("http")
@@ -179,12 +186,12 @@ def audit(cur, user: dict, action: str, subject: str, detail: dict | None = None
 
 @app.get("/")
 def home():
-    return FileResponse("web/index.html")
+    return FileResponse(WEB_DIR / "index.html")
 
 
 @app.get("/shop")
 def storefront():
-    return FileResponse("web/shop.html")
+    return FileResponse(WEB_DIR / "shop.html")
 
 
 @app.get("/auth/config")
