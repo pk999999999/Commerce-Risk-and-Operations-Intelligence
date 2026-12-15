@@ -31,8 +31,10 @@ _DUMMY_PASSWORD_HASH = password_hash("unusable-login-password", salt=b"unknown-a
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     seed_demo()
-    from app.marketplace import init_marketplace
-    init_marketplace()
+    # Run app.init_db once before deploying to serverless environments.
+    if not os.getenv("VERCEL"):
+        from app.marketplace import init_marketplace
+        init_marketplace()
     yield
 
 

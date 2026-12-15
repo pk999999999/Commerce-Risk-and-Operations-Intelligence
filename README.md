@@ -8,6 +8,8 @@ The local end-to-end stack, integration tests, and Airflow reconciliation passed
 
 ## Local setup
 
+For Vercel web/API deployment, see [the Vercel deployment guide](docs/VERCEL.md).
+
 ### Railway and Google sign-in
 
 Deploy the repository root as a Railway web service alongside PostgreSQL. Configure the Dockerfile path as `Dockerfile.api`, pre-deploy command as `python -m app.init_db`, and health check as `/health` (also supplied in `railway.toml`). Generate a public HTTPS domain. Set `DATABASE_URL` to the PostgreSQL service reference, `APP_ENV=production`, `PUBLIC_BASE_URL` to the HTTPS origin and `TOKEN_SECRET` to a unique random secret of at least 32 characters. Mount a writable persistent volume at `/app/media` for product photos. The web container serves both `/shop` and the seller workspace. For full operations analytics and alert search, also provision the ClickHouse, Elasticsearch and streaming services described in Compose and configure their connection variables. Configure SMTP variables from `.env.example` for password registration.

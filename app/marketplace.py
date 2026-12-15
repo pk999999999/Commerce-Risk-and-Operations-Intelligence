@@ -11,7 +11,7 @@ import secrets
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from psycopg.errors import UniqueViolation
 from psycopg.types.json import Jsonb
@@ -283,6 +283,12 @@ def product_image(product_id: UUID):
         row = db.execute("SELECT image_key FROM shop_products WHERE id=%s AND active=true", (product_id,)).fetchone()
     if not row or not row["image_key"]:
         raise HTTPException(404, "image not found")
+    with connect() as db:
+        blob = db.execute("SELECT content_type,content FROM shop_image_blobs WHERE image_key=%s",
+                          (row["image_key"],)).fetchone()
+    if blob:
+        return Response(bytes(blob["content"]), media_type=blob["content_type"],
+                        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
     matches = list(MEDIA_DIR.glob(str(row["image_key"]) + ".*"))
     if not matches:
         raise HTTPException(404, "image not found")
@@ -337,6 +343,20 @@ async def upload_product_image(product_id: UUID, image: UploadFile = File(...), 
     if not row:
         raise HTTPException(404, "product not found")
     key = uuid4()
+    if os.getenv("VERCEL"):
+        # Function filesystems are ephemeral. Keep uploaded images in PostgreSQL.
+        with connect() as db:
+            current = db.execute("SELECT image_key FROM shop_products WHERE id=%s AND tenant_id=%s FOR UPDATE",
+                                 (product_id, user["tenant_id"])).fetchone()
+            if not current:
+                raise HTTPException(404, "product not found")
+            db.execute("INSERT INTO shop_image_blobs(image_key,content_type,content) VALUES (%s,%s,%s)",
+                       (key, image.content_type, content))
+            db.execute("UPDATE shop_products SET image_key=%s,updated_at=now() WHERE id=%s AND tenant_id=%s",
+                       (key, product_id, user["tenant_id"]))
+            if current["image_key"]:
+                db.execute("DELETE FROM shop_image_blobs WHERE image_key=%s", (current["image_key"],))
+        return {"uploaded": True, "image_url": f"/api/shop/products/{product_id}/image"}
     MEDIA_DIR.mkdir(parents=True, exist_ok=True)
     path = MEDIA_DIR / (str(key) + mime)
     path.write_bytes(content)

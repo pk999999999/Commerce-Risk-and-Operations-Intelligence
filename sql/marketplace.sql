@@ -1,4 +1,9 @@
 -- Idempotent marketplace migration. Applied on API startup for existing local volumes.
+CREATE TABLE IF NOT EXISTS shop_image_blobs (
+  image_key UUID PRIMARY KEY,
+  content_type TEXT NOT NULL,
+  content BYTEA NOT NULL
+);
 CREATE TABLE IF NOT EXISTS shop_products (
   id UUID PRIMARY KEY,
   tenant_id TEXT NOT NULL REFERENCES tenants(id),
