@@ -14,7 +14,12 @@ from urllib.parse import urlsplit
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 ASSETS = {
-    "/": ("index.html", "text/html; charset=utf-8"),
+    "/": ("shop.html", "text/html; charset=utf-8"),
+    "/shop": ("shop.html", "text/html; charset=utf-8"),
+    "/static/shop.js": ("shop.js", "text/javascript; charset=utf-8"),
+    "/static/shop.css": ("shop.css", "text/css; charset=utf-8"),
+    "/static/market.png": ("market.png", "image/png"),
+    "/retailer": ("index.html", "text/html; charset=utf-8"),
     "/static/styles.css": ("styles.css", "text/css; charset=utf-8"),
     "/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
 }

@@ -15,7 +15,7 @@ async function api(path, options = {}) {
   const headers = { ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), ...(state.token ? { Authorization: `Bearer ${state.token}` } : {}), ...options.headers };
   const response = await fetch(path, { ...options, headers });
   const body = await response.json().catch(() => null);
-  if (!response.ok) { if (response.status === 401 && path !== "/api/shop/auth/login") { state.token = null; state.me = null; } throw new Error(errorText(body, response.status)); }
+  if (!response.ok) { if (response.status === 401 && path !== "/api/shop/auth/login") { clearShopper(); } throw new Error(errorText(body, response.status)); }
   return body;
 }
 const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body) });
@@ -31,39 +31,99 @@ function addToCart(product) {
 function productArt(product) {
   const art = node("div", "product-art");
   if (product.image_key) { const image = node("img"); image.src = `/api/shop/products/${product.id}/image`; image.alt = product.title; image.loading = "lazy"; art.append(image); }
-  else art.append(node("span", "", "✦"));
+  else art.append(node("span", "photo-missing", "Photo unavailable"));
+  const image = art.querySelector("img");
+  if (image) image.onerror = () => art.replaceChildren(node("span", "photo-missing", "Photo unavailable"));
   return art;
 }
 function card(product) {
   const item = node("article", "product-card"), body = node("div", "product-card-body"), actions = node("div", "product-card-actions");
-  const seller = node("span", "seller", product.seller), title = node("h3", "", product.title), rating = node("span", "rating", product.review_count ? `★ ${product.rating} · ${product.review_count} reviews` : "New arrival");
+  const seller = node("span", "seller", product.seller), title = node("h3", "", product.title), rating = node("span", "rating", Number(product.review_count) ? `★ ${Number(product.rating).toFixed(1)} (${product.review_count})` : "No reviews yet");
   const price = node("span", "price", money(product.price)); body.append(seller, title, rating, price);
   if (!product.stock) body.append(node("span", "stock", "Out of stock"));
   const view = node("button", "", "View details"); view.type = "button"; view.onclick = () => showProduct(product.id);
   const add = node("button", "", "Add to bag"); add.type = "button"; add.disabled = product.stock < 1; add.onclick = () => addToCart(product);
-  actions.append(view, add); item.append(productArt(product), body, actions); return item;
+  const photo = button("", view.onclick, "photo-button");
+  photo.setAttribute("aria-label", "View " + product.title);
+  photo.append(productArt(product));
+  actions.append(view, add);
+  item.append(photo, body, actions);
+  return item;
 }
 
+let catalogRequest = 0;
 async function loadCategories() {
-  const categories = await api("/api/shop/categories"), target = $("categories"); target.replaceChildren();
-  for (const category of [{ category: "", products: null }, ...categories]) {
-    const button = node("button", category.category === state.category ? "selected" : "", category.category || "All products");
-    button.type = "button"; button.onclick = () => { state.category = category.category; loadCatalog(); }; target.append(button);
+  const categories = await api("/api/shop/categories");
+  const target = $("categories");
+  target.replaceChildren();
+  for (const {category} of [{category: ""}, ...categories]) {
+    const filter = button(category || "All products", () => {
+      state.category = category;
+      loadCatalog();
+    }, "");
+    filter.dataset.category = category;
+    filter.setAttribute("aria-pressed", String(category === state.category));
+    target.append(filter);
   }
 }
-async function loadCatalog(append = false) {
-  if (!append) state.offset = 0;
-  const query = new URLSearchParams({ q: state.query, category: state.category, sort: state.sort, offset: String(state.offset), limit: "24" });
-  const products = await api(`/api/shop/products?${query}`);
-  if (!append) { state.products = []; $("product-grid").replaceChildren(); }
-  state.products.push(...products);
-  for (const product of products) $("product-grid").append(card(product));
-  if (!state.products.length) $("product-grid").append(node("div", "empty-state", "No products match your search yet. Try another category or search term."));
-  state.offset += products.length; $("load-more").hidden = products.length < 24; await loadCategories();
+
+function resetSearch() {
+  state.query = state.category = $("search").value = "";
+  loadCatalog();
 }
 
-function openDrawer(title) { $("drawer-title").textContent = title; $("drawer").hidden = false; $("overlay").hidden = false; document.body.style.overflow = "hidden"; $("drawer-close").focus(); }
-function closeDrawer() { $("drawer").hidden = true; $("overlay").hidden = true; document.body.style.overflow = ""; }
+async function loadCatalog(append = false) {
+  const current = ++catalogRequest;
+  const grid = $("product-grid");
+  const more = $("load-more");
+  more.disabled = true;
+  grid.setAttribute("aria-busy", "true");
+  if (!append) {
+    state.offset = 0;
+    state.products = [];
+    more.hidden = true;
+    grid.replaceChildren(node("p", "empty-state", "Loading products…"));
+  }
+  for (const filter of $("categories").children) {
+    filter.setAttribute("aria-pressed", String(filter.dataset.category === state.category));
+  }
+  $("collection-title").textContent = state.query ? `Results for “${state.query}”` : state.category || "Shop all products";
+  const query = new URLSearchParams({ q: state.query, category: state.category, sort: state.sort, offset: String(state.offset), limit: "24" });
+  try {
+    const products = await api(`/api/shop/products?${query}`);
+    if (current !== catalogRequest) return;
+    if (!append) grid.replaceChildren();
+    state.products.push(...products);
+    for (const product of products) grid.append(card(product));
+    if (!state.products.length) {
+      const filtered = state.query || state.category;
+      const empty = node("div", "empty-state");
+      empty.append(node("h3", "", filtered ? "No matching products" : "No products available yet"));
+      if (filtered) empty.append(button("Clear search and filters", resetSearch, "subtle-button"));
+      else empty.append(node("p", "", "New listings will appear here as retailers publish them."));
+      grid.append(empty);
+    }
+    state.offset += products.length;
+    more.hidden = products.length < 24;
+  } catch (error) {
+    if (current !== catalogRequest) return;
+    if (append) return notice("Couldn’t load more products. Try again.", true);
+    const empty = node("div", "empty-state");
+    empty.append(node("h3", "", "We couldn’t load the collection"), button("Try again", () => {
+      loadCatalog();
+      loadCategories().catch(() => notice("Categories unavailable.", true));
+    }, "subtle-button"));
+    grid.replaceChildren(empty);
+  } finally {
+    if (current === catalogRequest) {
+      more.disabled = false;
+      grid.removeAttribute("aria-busy");
+    }
+  }
+}
+
+function openDrawer(title) { $("drawer-title").textContent = title; $("drawer").hidden = false; $("overlay").hidden = false; document.body.classList.add("drawer-open"); $("drawer-close").focus(); }
+function closeDrawer() { $("drawer").hidden = true; $("overlay").hidden = true; document.body.classList.remove("drawer-open"); }
 function line(left, right = "") { const item = node("div", "line"), label = node("div"); label.append(node("strong", "", left)); if (right) item.append(label, node("span", "", right)); else item.append(label); return item; }
 function button(text, onClick, className = "primary-button") { const item = node("button", className, text); item.type = "button"; item.onclick = onClick; return item; }
 function needAccount() { if (state.token) return true; openAuth(); return false; }
@@ -77,7 +137,7 @@ function showCart() {
     row.lastElementChild.append(node("small", "", money(item.price) + " each")); row.append(controls); body.append(row);
   }
   const total = state.cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  body.append(node("div", "total-line", `Total · ${money(total)}`), node("p", "muted", "Cash on delivery. Prices shown are final for this local marketplace."), button("Continue to checkout", showCheckout));
+  body.append(node("div", "total-line", `Total · ${money(total)}`), node("p", "muted", "Pay on delivery. We’ll confirm prices and availability at checkout."), button("Continue to checkout", showCheckout));
 }
 
 async function showProduct(id) {
@@ -101,10 +161,41 @@ async function showProduct(id) {
   } catch (error) { notice(error.message, true); }
 }
 
-function openAuth() { $("auth-dialog").showModal(); }
+function clearShopper() {
+  state.token = null;
+  state.me = null;
+  state.checkoutKey = null;
+  $("account-label").textContent = "Sign in";
+  closeDrawer();
+}
+
+async function enterShopper(session) {
+  state.token = session.access_token;
+  try {
+    state.me = await api("/api/shop/me");
+  } catch (error) {
+    clearShopper();
+    throw error;
+  }
+  $("account-label").textContent = "Account";
+  $("auth-dialog").close();
+  notice(`Welcome, ${state.me.name}.`);
+}
+
+function openAuth(mode = "login") {
+  authMode(mode);
+  $("auth-dialog").showModal();
+}
 function authMode(mode) {
   state.authMode = mode; const signup = mode === "signup";
-  $("auth-heading").textContent = signup ? "Join Meridian Market" : "Welcome back";
+  $("auth-heading").textContent = signup ? "Create a shopper account" : "Shopper sign-in";
+  $("retailer-link").href = signup ? "/retailer#signup" : "/retailer";
+  const password = $("customer-auth-form").elements.password;
+  password.autocomplete = signup ? "new-password" : "current-password";
+  password.minLength = signup ? 12 : 1;
+  password.placeholder = signup ? "At least 12 characters" : "Your password";
+  $("customer-name-label").querySelector("input").disabled = !signup;
+  $("auth-message").classList.remove("error");
   $("auth-intro").textContent = signup ? "Create an account to save favorites and shop." : "Sign in to save favorites and place orders.";
   $("customer-name-label").hidden = !signup; $("customer-auth-form").elements.name.required = signup;
   $("auth-submit").textContent = signup ? "Create account" : "Sign in";
@@ -131,7 +222,7 @@ async function showCheckout() {
     const placeholder = node("option", "", "Select an address"); placeholder.value = ""; select.append(placeholder);
     for (const address of addresses) { const option = node("option", "", `${address.recipient} · ${address.line1}, ${address.city}`); option.value = address.id; select.append(option); }
     if (addresses.length) select.value = addresses[0].id;
-    form.append(select, node("p", "muted", "Payment method: cash on delivery. Online payments are not configured."));
+    form.append(select, node("p", "muted", "Payment method: cash on delivery."));
     const total = state.cart.reduce((sum, item) => sum + item.price * item.quantity, 0); form.append(node("div", "total-line", `Total · ${money(total)}`));
     const place = button("Place order", async () => {
       if (!select.value) return notice("Add and select a delivery address.", true);
@@ -195,13 +286,13 @@ async function showWishlist() {
 
 function showAccount() {
   if (!state.token) return openAuth();
-  openDrawer("Your account"); const body = $("drawer-body"); body.replaceChildren();
+  openDrawer("Shopper account"); const body = $("drawer-body"); body.replaceChildren();
   if (window.google?.accounts?.id && shopperGoogleReady) {
     const slot = node("div");
     body.append(node("p", "muted", "Link your matching Google account"), slot);
     window.google.accounts.id.renderButton(slot, {theme:"outline", text:"continue_with"});
   }
-  body.append(node("h3", "", state.me?.name || "Shopper"), node("p", "muted", state.me?.email || ""), button("Your orders", showOrders), button("Saved products", showWishlist, "subtle-button"), button("Sign out", async () => { try { await api("/api/shop/auth/logout", { method: "POST" }); } catch {} state.token = null; state.me = null; closeDrawer(); notice("Signed out."); }, "subtle-button"));
+  body.append(node("h3", "", state.me?.name || "Shopper"), node("p", "muted", state.me?.email || ""), button("Your orders", showOrders), button("Saved products", showWishlist, "subtle-button"), button("Sign out", async () => { try { await api("/api/shop/auth/logout", { method: "POST" }); } catch {} clearShopper(); notice("Signed out."); }, "subtle-button"));
 }
 
 $("search-form").onsubmit = event => { event.preventDefault(); state.query = $("search").value.trim(); loadCatalog().catch(error => notice(error.message, true)); document.querySelector("#catalog").scrollIntoView({ behavior: "smooth" }); };
@@ -209,7 +300,10 @@ $("sort").onchange = event => { state.sort = event.target.value; loadCatalog().c
 $("load-more").onclick = () => loadCatalog(true).catch(error => notice(error.message, true));
 $("cart-button").onclick = showCart; $("account-button").onclick = showAccount; $("wishlist-button").onclick = showWishlist; $("orders-button").onclick = showOrders;
 $("drawer-close").onclick = closeDrawer; $("overlay").onclick = closeDrawer;
-document.addEventListener("keydown", event => { if (event.key === "Escape") closeDrawer(); });
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !$("auth-dialog").open) closeDrawer();
+});
+$("auth-dialog").addEventListener("close", () => $("customer-auth-form").reset());
 $("auth-close").onclick = () => $("auth-dialog").close();
 $("auth-login-tab").onclick = () => authMode("login"); $("auth-signup-tab").onclick = () => authMode("signup");
 $("customer-auth-form").onsubmit = async event => {
@@ -219,13 +313,14 @@ $("customer-auth-form").onsubmit = async event => {
       const result = await post("/api/shop/auth/signup", data); const target = $("auth-message"); target.textContent = result.message;
       if (result.verification_url) { const link = node("a", "", " Verify now (local)"); link.href = result.verification_url; target.append(link); }
     } else {
-      const result = await post("/api/shop/auth/login", data); state.token = result.access_token; state.me = await api("/api/shop/me");
-      $("auth-dialog").close(); event.target.reset(); notice(`Welcome, ${state.me.name}.`);
+      await enterShopper(await post("/api/shop/auth/login", data));
     }
   } catch (error) { $("auth-message").textContent = error.message; $("auth-message").classList.add("error"); }
 };
 
-persistCart(); loadCatalog().catch(error => notice(error.message, true));
+persistCart();
+loadCatalog();
+loadCategories().catch(() => notice("Categories unavailable.", true));
 let shopperGoogleReady = false;
 async function enableShopperGoogle() {
   const config = await api("/auth/config");
@@ -241,10 +336,7 @@ async function enableShopperGoogle() {
           notice("Google account linked.");
         } else {
           const session = await post("/api/shop/auth/google", {credential});
-          state.token = session.access_token;
-          state.me = await api("/api/shop/me");
-          $("auth-dialog").close();
-          notice("Signed in with Google.");
+          await enterShopper(session);
         }
       } catch (error) {
         if ($("auth-dialog").open) $("auth-message").textContent = error.message;
@@ -260,4 +352,18 @@ async function enableShopperGoogle() {
 }
 enableShopperGoogle().catch(error => notice(error.message, true));
 const verification = new URLSearchParams(location.hash.slice(1)).get("verify");
-if (verification) { post("/api/shop/auth/verify", { token: verification }).then(() => { notice("Email verified. Sign in to shop."); openAuth(); }).catch(error => notice(error.message, true)).finally(() => history.replaceState(null, "", "/shop")); }
+if (verification && location.pathname === "/") {
+  // Older organization verification links use the original root path.
+  location.replace("/retailer" + location.hash);
+} else if (verification) {
+  post("/api/shop/auth/verify", { token: verification })
+    .then(() => {
+      openAuth();
+      $("auth-message").textContent = "Email verified. Sign in to shop.";
+    })
+    .catch(error => notice(error.message, true))
+    .finally(() => history.replaceState(null, "", "/shop"));
+} else if (["#login", "#signup"].includes(location.hash)) {
+  openAuth(location.hash.slice(1));
+  history.replaceState(null, "", location.pathname);
+}

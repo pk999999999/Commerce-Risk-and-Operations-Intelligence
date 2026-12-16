@@ -184,11 +184,12 @@ def audit(cur, user: dict, action: str, subject: str, detail: dict | None = None
     cur.execute("INSERT INTO audit_logs (tenant_id,actor,action,subject,detail) VALUES (%s,%s,%s,%s,%s)", (user["tenant_id"], user["actor"], action, subject, Jsonb(detail or {})))
 
 
-@app.get("/")
-def home():
+@app.get("/retailer")
+def retailer_workspace():
     return FileResponse(WEB_DIR / "index.html")
 
 
+@app.get("/")
 @app.get("/shop")
 def storefront():
     return FileResponse(WEB_DIR / "shop.html")
@@ -241,7 +242,7 @@ def signup(body: Signup):
             with db.cursor() as cur:
                 user_id = _new_tenant(cur, body.tenant_id, body.name, body.market, email, body.password, None, False)
                 cur.execute("INSERT INTO signup_verifications (token_hash,tenant_id,user_id,expires_at) VALUES (%s,%s,%s,now()+interval '24 hours')", (hashlib.sha256(verification_token.encode()).hexdigest(), body.tenant_id, user_id))
-                local_url = send_verification(email, verification_token)
+                local_url = send_verification(email, verification_token, path="/retailer")
     except UniqueViolation:
         raise HTTPException(409, "organization ID already exists") from None
     except (OSError, smtplib.SMTPException):

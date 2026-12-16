@@ -45,15 +45,22 @@ h3{font-size:.95rem;margin-bottom:.5rem}
 
 /* Sign in and registration */
 .auth-layout{display:grid;grid-template-columns:minmax(360px,1.05fr) minmax(420px,.95fr);min-height:100vh;background:#fff}
-.auth-art{position:relative;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;padding:2.6rem 3.6rem;background:radial-gradient(circle at 95% 75%,#245c5d 0,#173e48 28%,#142b39 68%);color:#fff}
-.auth-art:after{content:"";position:absolute;width:620px;height:620px;border:1px solid #ffffff1c;border-radius:50%;right:-250px;bottom:-210px;box-shadow:0 0 0 90px #ffffff07,0 0 0 185px #ffffff05;pointer-events:none}
-.auth-pitch{position:relative;z-index:1;max-width:620px}
-.auth-pitch h1{margin:.8rem 0 1.4rem;font-size:clamp(2.7rem,5vw,5rem);line-height:1.04;letter-spacing:-.055em}
-.auth-pitch em{font-style:normal;color:#93dfcd}
-.auth-pitch>p{max-width:510px;color:#c5d8db;font-size:1.1rem}
-.pitch-lines{display:grid;gap:.65rem;margin-top:2.3rem;color:#d9e8e7;font-size:.88rem}
-.pitch-lines span:before{content:"";display:inline-block;width:7px;height:7px;margin-right:.7rem;border-radius:50%;background:#7bd1bd;vertical-align:middle}
-.auth-caption{position:relative;z-index:1;color:#98b8bc;font-size:.8rem;margin:0}
+
+.auth-art { display:flex; flex-direction:column; padding:clamp(2rem,4vw,5rem); background:linear-gradient(180deg,#153d33 0%,#153d33 43%,#153d3300 68%),url('/static/market.png') right bottom / auto 58% no-repeat #153d33; color:white }
+.market-home { color:white; font: bold 1.8rem Georgia,serif; letter-spacing:-.045em; text-decoration:none }
+.auth-pitch { margin-top:clamp(2rem,6vh,5rem) }
+.auth-pitch h1 { font:400 clamp(2.8rem,4.6vw,5rem)/1.04 Georgia,serif; letter-spacing:-.05em; margin:.8rem 0 1rem }
+.auth-pitch em { color:#fae2c3 }
+.auth-pitch p { max-width:25rem; color:#edf4eb; font-size:1.05rem }
+.auth-card .back-link { color:#235a48; font-size:.92rem; text-underline-offset:4px }
+.auth-main .auth-card h2 { font:400 2.1rem/1.15 Georgia,serif; letter-spacing:-.045em; color:#153d33 }
+.auth-main .button-primary { background:#164638 }
+.auth-main .muted,.auth-main .auth-fineprint,.auth-main .auth-tabs button:not(.active) { color:#52635e }
+
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem; padding: .3rem; background: #eff1eb; border-radius: 10px; margin: 1.5rem 0; text-align: center }
+.roles > * { padding: .7rem .25rem; font: 600 .9rem/1.3 'Segoe UI',sans-serif; color: #38564c; text-decoration: none; border-radius: 7px }
+.roles a:hover { background: #e2e8de }
+.roles [aria-current] { background: #164638; color: white }
 .auth-main{display:grid;place-items:center;padding:3rem 2rem;overflow:auto}
 .auth-card{width:min(100%,420px)}
 .auth-card>h2{font-size:1.85rem;margin:.45rem 0 .5rem}
@@ -174,3 +181,15 @@ details pre{max-width:310px;margin:.5rem 0;white-space:pre-wrap}
 @media(max-width:1150px){.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.overview-grid,.alerts-layout{grid-template-columns:1fr}.detail-panel{position:static}}
 @media(max-width:850px){.auth-layout{grid-template-columns:1fr}.auth-art{min-height:310px;padding:2rem}.auth-pitch h1{font-size:2.7rem}.pitch-lines,.auth-caption{display:none}.auth-main{padding:2.5rem 1.25rem}.workspace{grid-template-columns:1fr}.sidebar{position:static;height:auto;padding:1rem}.sidebar>.brand{margin-bottom:.6rem}.tenant-card,.sidebar-bottom,.nav-label{display:none}.sidebar nav{display:flex;gap:.25rem;overflow-x:auto}.sidebar #admin-nav{display:contents}.nav-item{flex:none;width:auto;padding:.48rem .65rem;white-space:nowrap;font-size:.8rem}.nav-item span{display:none}.topbar{height:52px}.settings-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.auth-art{min-height:260px}.auth-pitch h1{font-size:2.25rem}.auth-pitch>p{font-size:.95rem}.page-head{align-items:start;flex-direction:column}.metric-grid{gap:.6rem}.metric{min-height:118px;padding:.95rem}.metric strong{font-size:1.7rem}.metric-mark{display:none}.panel{padding:1rem}.top-tenant{display:none}.search-row{flex-wrap:wrap}.search-row input{flex-basis:100%}.bar-row{grid-template-columns:70px 1fr 55px}.seller-product{align-items:start;flex-direction:column}}
+
+@media(max-width:850px) {
+  .auth-layout .auth-art { padding:1.25rem; background:#153d33; min-height:auto }
+  .auth-layout .auth-pitch { display:none }
+  .auth-main { padding:1.5rem 1.2rem; align-items:start }
+  .auth-layout { grid-template-rows:auto 1fr }
+  .sidebar .sidebar-bottom { display:flex; padding: .4rem 0; margin:0 }
+}
+@media(min-width:851px) and (max-height:720px) {
+  .auth-art { background-size:auto,auto 48%; background-image:linear-gradient(#153d33 53%,transparent 80%),url('/static/market.png') }
+  .auth-pitch h1 { font-size: 3rem }
+}

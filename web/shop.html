@@ -3,30 +3,69 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#172936">
-  <title>Meridian Market · Discover something good</title>
+  <meta name="theme-color" content="#163e34">
+  <title>Meridian Market · Shop independent retailers</title>
   <link rel="stylesheet" href="/static/shop.css">
   <script src="/static/shop.js" defer></script>
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite" hidden></div>
+  <div class="service-bar">
+    <div class="wrap"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12v9h16v-9M2 9l2-6h16l2 6a3.34 3.34 0 0 1-6.67 0 3.33 3.33 0 0 1-6.66 0A3.34 3.34 0 0 1 2 9ZM9 21v-6h6v6"/></svg> Independent retailers
+      <a href="/retailer">Sell on Meridian <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+    </div>
+  </div>
   <header class="shop-header">
-    <div class="header-inner">
-      <a class="shop-logo" href="/shop" aria-label="Meridian Market home"><span class="logo-mark">◈</span><span>meridian<small>MARKET</small></span></a>
-      <form id="search-form" class="search-box" role="search"><input id="search" type="search" placeholder="Search products, categories and more" aria-label="Search products"><button type="submit">Search</button></form>
-      <nav class="header-actions" aria-label="Shopping"><button id="account-button" type="button">Account</button><button id="wishlist-button" type="button">Saved</button><button id="orders-button" type="button">Orders</button><button id="cart-button" type="button">Bag <span id="cart-count">0</span></button></nav>
+    <div class="wrap header-inner">
+      <a class="shop-logo" href="/shop" aria-label="Meridian Market home">
+        <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="18"/><ellipse cx="20" cy="20" rx="9" ry="18"/><path d="M2 20h36M20 2v36M5 10q15 10 30 0M5 30q15-10 30 0"/></svg>
+        <span>Meridian<small>MARKET</small></span>
+      </a>
+      <form id="search-form" class="search-box" role="search">
+        <input id="search" type="search" maxlength="100" placeholder="Search the marketplace" aria-label="Search products">
+        <button type="submit" aria-label="Search"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M18 10a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0Zm-2 5.5 5.5 5.5"/></svg></button>
+      </form>
+      <nav class="header-actions" aria-label="Shopping">
+        <button id="account-button" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 7 0 0 1 16 0"/></svg><span id="account-label">Sign in</span></button>
+        <button id="wishlist-button" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21 3.6 12.4A5.6 5.6 0 0 1 12 5a5.6 5.6 0 0 1 8.4 7.4Z"/></svg><span>Saved</span></button>
+        <button id="orders-button" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5m-4.5-7.5 9 5"/></svg><span>Orders</span></button>
+        <button id="cart-button" type="button"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16l1 14H3L4 7Zm5 2V6a3 3 0 0 1 6 0v3"/></svg><span>Bag</span><b id="cart-count">0</b></button>
+      </nav>
     </div>
   </header>
-  <main>
-    <section class="hero"><div class="hero-copy"><span class="eyebrow">YOUR EVERYDAY MARKETPLACE</span><h1>Find your next<br><em>favorite thing.</em></h1><p>Thoughtful finds from independent retailers, all in one place.</p><a href="#catalog" class="hero-link">Explore the collection <span aria-hidden="true">↗</span></a></div><div class="hero-art" aria-hidden="true"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-tile tile-one">New arrivals</div><div class="hero-tile tile-two">Made for you</div><div class="hero-glyph">✦</div></div></section>
-    <section class="benefits" aria-label="Shopping benefits"><div><strong>Curated selection</strong><span>Discover products from trusted sellers</span></div><div><strong>Clear pricing</strong><span>Know the total before you order</span></div><div><strong>Order updates</strong><span>Track every step after checkout</span></div></section>
-    <section id="catalog" class="catalog-section"><div class="section-heading"><div><span class="eyebrow">THE COLLECTION</span><h2>Explore products</h2><p>Browse fresh finds from across the marketplace.</p></div><div class="catalog-tools"><label for="sort">Sort by</label><select id="sort"><option value="newest">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Top rated</option></select></div></div><div id="categories" class="category-list" aria-label="Product categories"></div><div id="product-grid" class="product-grid"></div><button id="load-more" type="button" class="load-more" hidden>Load more products</button></section>
+  <main class="wrap">
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>Everyday finds.<br><em>Distinctive style.</em></h1>
+        <p>Shop fashion, home and more from independent retailers, all in one place.</p>
+        <a href="#catalog" class="hero-link">Shop the collection <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></a>
+      </div>
+    </section>
+    <section class="benefits" aria-label="Shopping benefits">
+      <div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 8.5 3v6c0 5-4.5 9-8.5 11-4-2-8.5-6-8.5-11V5ZM8 12l2.5 2.5L16 9"/></svg><strong>Approved retailers</strong><span>See who sells each item</span></div>
+      <div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 5h20v14H2zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM2 9a4 4 0 0 0 4-4m12 14a4 4 0 0 1 4-4"/></svg><strong>Cash on delivery</strong><span>Pay when your order arrives</span></div>
+      <div><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7Zm0 20V12l9-5M3 7l9 5m-4.5-7.5 9 5"/></svg><strong>Order tracking</strong><span>Check each item’s status in Orders</span></div>
+    </section>
+    <section id="catalog" class="catalog-section">
+      <div class="section-heading">
+        <h2 id="collection-title">Shop all products</h2>
+        <div class="catalog-tools"><label for="sort">Sort by</label><select id="sort"><option value="newest">Newest</option><option value="price_asc">Price: low to high</option><option value="price_desc">Price: high to low</option><option value="rating">Top rated</option></select></div></div><div id="categories" class="category-list" aria-label="Product categories"></div><div id="product-grid" class="product-grid" aria-live="polite"><p class="empty-state">Loading products…</p></div><button id="load-more" type="button" class="load-more" hidden>Load more products</button></section>
   </main>
-  <footer><div class="footer-inner"><div><strong>◈ meridian market</strong><p>A better place to discover and shop.</p></div><div><a href="/">Seller workspace</a><span>Customer support: contact the retailer listed on your order</span></div></div></footer>
-
+  <footer>
+    <div class="wrap footer-inner">
+      <strong>Meridian Market</strong>
+      <a href="#catalog">Shop all products</a>
+      <a href="/retailer">Retailer workspace</a>
+    </div>
+  </footer>
   <div id="overlay" class="overlay" hidden></div>
   <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden><div class="drawer-head"><div><span class="eyebrow">MERIDIAN MARKET</span><h2 id="drawer-title">Your bag</h2></div><button id="drawer-close" type="button" class="icon-button" aria-label="Close panel">×</button></div><div id="drawer-body" class="drawer-body"></div></aside>
 
-  <dialog id="auth-dialog" class="auth-dialog"><button id="auth-close" class="dialog-close" type="button" aria-label="Close">×</button><div class="dialog-brand">◈ meridian <span>market</span></div><h2 id="auth-heading">Welcome back</h2><p id="auth-intro">Sign in to save favorites and place orders.</p><div class="auth-tabs"><button id="auth-login-tab" type="button" class="selected">Sign in</button><button id="auth-signup-tab" type="button">Create account</button></div><form id="customer-auth-form" class="stack"><label id="customer-name-label" hidden>Name<input name="name" autocomplete="name"></label><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" minlength="12" autocomplete="current-password" required></label><button id="auth-submit" type="submit" class="primary-button">Sign in</button></form><p id="auth-message" class="form-message" role="status"></p></dialog>
+  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-heading"><button id="auth-close" class="dialog-close" type="button" aria-label="Close">×</button><div class="dialog-brand">Meridian Market</div>
+    <nav class="roles" aria-label="Account type">
+      <span aria-current="page">Shopper</span>
+      <a id="retailer-link" href="/retailer">Retailer</a>
+    </nav>
+    <h2 id="auth-heading">Shopper sign-in</h2><p id="auth-intro">Sign in to save favorites and place orders.</p><div class="auth-tabs"><button id="auth-login-tab" type="button" class="selected">Sign in</button><button id="auth-signup-tab" type="button">Create account</button></div><form id="customer-auth-form" class="stack"><label id="customer-name-label" hidden>Name<input name="name" minlength="2" maxlength="100" autocomplete="name"></label><label>Email<input name="email" maxlength="320" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" maxlength="1024" autocomplete="current-password" required></label><button id="auth-submit" type="submit" class="primary-button">Sign in</button></form><p id="auth-message" class="form-message" role="status"></p></dialog>
 </body>
 </html>

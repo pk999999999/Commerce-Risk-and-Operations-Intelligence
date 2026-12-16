@@ -107,8 +107,9 @@ function setTab(tab) {
   $("tab-signup").classList.toggle("active", tab === "signup");
   $("tab-login").setAttribute("aria-selected", String(tab === "login"));
   $("tab-signup").setAttribute("aria-selected", String(tab === "signup"));
-  $("auth-title").textContent = tab === "login" ? "Sign in to your workspace" : "Create your workspace";
-  $("auth-subtitle").textContent = tab === "login" ? "Use your organization ID and work account to continue." : "Set up your organization to start monitoring commerce activity.";
+  $("auth-title").textContent = tab === "login" ? "Retailer sign-in" : "Create a retailer account";
+  $("shopper-link").href = tab === "login" ? "/shop#login" : "/shop#signup";
+  $("auth-subtitle").textContent = tab === "login" ? "Use your organization ID and work account to continue." : "Create your organization, verify your email and apply to sell.";
 }
 
 async function enterSession(token) {
@@ -132,7 +133,8 @@ async function enterSession(token) {
   $("password-panel").hidden = state.me.auth_methods?.password === false;
   $("platform-link").hidden = true;
   if (state.me.role === "admin") $("platform-link").hidden = !(await request("/api/platform/access")).platform_admin;
-  await openView("overview");
+  const sellerAdmin = state.me.role === "admin" && $("platform-link").hidden;
+  await openView(sellerAdmin ? "catalog" : "overview");
 }
 
 async function openView(view) {
@@ -413,7 +415,10 @@ async function exportOrders() {
 
 async function initGoogle() {
   const config = await request("/auth/config", {}, false);
-  if (!config.google_client_id) { document.querySelectorAll(".google-slot").forEach(node => { node.textContent = "Google sign-in is not configured yet."; }); return; }
+  if (!config.google_client_id) {
+    document.querySelectorAll(".or-divider, .google-slot").forEach(node => { node.hidden = true; });
+    return;
+  }
   for (let attempt = 0; attempt < 40 && !window.google?.accounts?.id; attempt++) await new Promise(resolve => setTimeout(resolve, 100));
   if (!window.google?.accounts?.id) throw new Error("Google sign-in could not load.");
   state.googleReady = true;
@@ -452,7 +457,11 @@ document.querySelectorAll("[data-goto]").forEach(button => button.addEventListen
 
 $("login-form").addEventListener("submit", async event => {
   event.preventDefault(); message("login-message", "");
-  try { const result = await post("/auth/login", Object.fromEntries(new FormData(event.target)), false); await enterSession(result.access_token); }
+  try {
+    const result = await post("/auth/login", Object.fromEntries(new FormData(event.target)), false);
+    event.target.reset();
+    await enterSession(result.access_token);
+  }
   catch (error) { message("login-message", error.message, true); }
 });
 
@@ -625,6 +634,7 @@ $("product-form").addEventListener("submit", async event => {
   } catch (error) { message("product-message", error.message, true); }
 });
 
+setTab(location.hash === "#signup" ? "signup" : "login");
 initGoogle().catch(() => { document.querySelectorAll(".google-slot").forEach(node => { node.textContent = "Google sign-in is temporarily unavailable."; }); });
 const verification = new URLSearchParams(location.hash.slice(1)).get("verify");
 if (verification) {
