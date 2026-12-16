@@ -11,8 +11,6 @@ import secrets
 import re
 import smtplib
 
-import clickhouse_connect
-from elasticsearch import Elasticsearch
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -33,7 +31,7 @@ _DUMMY_PASSWORD_HASH = password_hash("unusable-login-password", salt=b"unknown-a
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Run app.init_db once before deploying to serverless environments.
-    if not os.getenv("VERCEL"):
+    if not (os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME")):
         seed_demo()
         from app.marketplace import init_marketplace
         init_marketplace()
@@ -413,6 +411,8 @@ def alerts(limit: int = 50, user: dict = Depends(principal)):
 def search_alerts(q: str, user: dict = Depends(principal)):
     if len(q) > 200:
         raise HTTPException(400, "query too long")
+    from elasticsearch import Elasticsearch
+
     es = Elasticsearch(os.getenv("ELASTICSEARCH_URL", "http://elasticsearch:9200"))
     try:
         result = es.search(index="commerce-alerts-v1", query={"bool": {"filter": [{"term": {"tenant_id.keyword": user["tenant_id"]}}], "must": [{"multi_match": {"query": q, "fields": ["order_id", "rule", "evidence.payload.email"]}}]}}, size=50)
@@ -456,6 +456,8 @@ def orders(limit: int = 50, user: dict = Depends(principal)):
 
 @app.get("/api/analytics")
 def analytics(user: dict = Depends(principal)):
+    import clickhouse_connect
+
     ch = clickhouse_connect.get_client(host=os.getenv("CLICKHOUSE_HOST", "clickhouse"), username="commerce", password=os.environ["CLICKHOUSE_PASSWORD"])
     result = ch.query("SELECT market, currency, count() AS orders, sum(amount) AS gross FROM commerce.order_facts FINAL WHERE tenant_id = {tenant:String} GROUP BY market, currency ORDER BY market, currency", parameters={"tenant": user["tenant_id"]})
     return [{"market": row[0], "currency": row[1], "orders": row[2], "gross": str(row[3])} for row in result.result_rows]
@@ -463,6 +465,8 @@ def analytics(user: dict = Depends(principal)):
 
 @app.get("/api/analytics/daily")
 def daily_analytics(user: dict = Depends(principal)):
+    import clickhouse_connect
+
     ch = clickhouse_connect.get_client(host=os.getenv("CLICKHOUSE_HOST", "clickhouse"), username="commerce", password=os.environ["CLICKHOUSE_PASSWORD"])
     result = ch.query("SELECT day, market, currency, order_count, gross_amount FROM commerce.daily_metrics FINAL WHERE tenant_id = {tenant:String} ORDER BY day DESC, market, currency LIMIT 100", parameters={"tenant": user["tenant_id"]})
     return [{"day": str(row[0]), "market": row[1], "currency": row[2], "orders": row[3], "gross": str(row[4])} for row in result.result_rows]

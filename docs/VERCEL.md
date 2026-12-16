@@ -1,7 +1,7 @@
 # Deploy the web application on Vercel
 
 Import the repository root in Vercel, select FastAPI, and deploy from `main`.
-The `pyproject.toml` entrypoint selects `app.api:app` explicitly.
+Vercel serves the storefront at `/` and `/shop`, and the retailer workspace at `/retailer`. The routes in `vercel.json` serve the web files directly and send API requests to `main.py`. The deployment uses `requirements.txt` for Python dependencies.
 
 ## Database
 
